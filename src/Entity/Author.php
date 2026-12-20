@@ -15,7 +15,7 @@ class Author
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['author:read'])]
+    #[Groups(['author:read', 'book:read'])]
     private ?int $id = null;
 
     #[ORM\Column]
@@ -32,7 +32,7 @@ class Author
 
     public function __construct(
         #[ORM\Column(length: 120)]
-        #[Groups(['author:read'])]
+        #[Groups(['author:read', 'book:read'])]
         private string $name,
         #[ORM\Column(nullable: true)]
         #[Groups(['author:read'])]

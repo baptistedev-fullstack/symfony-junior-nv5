@@ -14,6 +14,7 @@ servers:
 
 tags:
   - name: Auteurs
+  - name: Livres
   - name: Contrat
 
 paths:
@@ -144,6 +145,147 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /api/books:
+    get:
+      operationId: listBooks
+      summary: Liste paginée des livres, filtrable
+      description: |
+        Filtres facultatifs et combinables. Un filtre inutilisable (genre inconnu, année qui n'est pas un nombre,
+        identifiant qui n'est pas un nombre) est ignoré : la liste n'est pas filtrée par lui. Une limite hors bornes,
+        elle, est refusée en 400.
+      tags: [Livres]
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/limit'
+        - name: genre
+          in: query
+          required: false
+          description: Genre exact ; une autre valeur est ignorée
+          schema:
+            $ref: '#/components/schemas/Genre'
+        - name: authorId
+          in: query
+          required: false
+          description: Livres de cet auteur
+          schema:
+            type: integer
+        - name: year
+          in: query
+          required: false
+          description: Livres parus cette année-là
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Une page de livres
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            Link:
+              $ref: '#/components/headers/Link'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookPage'
+        '400':
+          $ref: '#/components/responses/InvalidQuery'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+    post:
+      operationId: createBook
+      summary: Crée un livre
+      tags: [Livres]
+      security:
+        - bearerAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/BookInput'
+      responses:
+        '201':
+          description: Livre créé
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/DuplicateIsbn'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/books/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      operationId: getBook
+      summary: Un livre
+      tags: [Livres]
+      responses:
+        '200':
+          description: Le livre
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+        '404':
+          $ref: '#/components/responses/BookNotFound'
+    put:
+      operationId: replaceBook
+      summary: Remplace un livre (tous les champs)
+      tags: [Livres]
+      security:
+        - bearerAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/BookInput'
+      responses:
+        '200':
+          description: Livre remplacé, même identifiant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Book'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BookNotFound'
+        '409':
+          $ref: '#/components/responses/DuplicateIsbn'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteBook
+      summary: Supprime un livre sans emprunt en cours
+      description: Les emprunts rendus de ce livre sont supprimés avec lui.
+      tags: [Livres]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Livre supprimé
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/BookNotFound'
+        '409':
+          description: "Le livre a un emprunt en cours : « Ce livre a un emprunt en cours. »"
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -166,6 +308,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 1000000
         default: 1
     limit:
       name: limit
@@ -207,6 +350,12 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/AuthorInput'
+    BookInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BookInput'
 
   responses:
     MalformedJson:
@@ -246,11 +395,29 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     ValidationFailed:
-      description: Données invalides (champ manquant, mauvais type, champ inconnu, contrainte violée)
+      description: |
+        Données invalides : champ manquant, mauvais type, champ inconnu, contrainte violée, genre inconnu,
+        auteur inexistant (« Auteur 999 introuvable. »). Un corps JSON valide qui n'est pas un objet
+        (`"abc"`, `null`, `[1]`) est aussi une 422, avec les violations correspondantes.
+        Seul l'auteur inexistant n'a pas de liste `violations` : le détail porte le message.
       content:
         application/problem+json:
           schema:
-            $ref: '#/components/schemas/ValidationProblem'
+            oneOf:
+              - $ref: '#/components/schemas/ValidationProblem'
+              - $ref: '#/components/schemas/Problem'
+    DuplicateIsbn:
+      description: "Un autre livre a déjà cet ISBN : « Un livre a déjà cet ISBN. » (aussi quand deux requêtes arrivent en même temps)"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    BookNotFound:
+      description: "Livre inconnu : « Livre introuvable. »"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     AuthorNotFound:
       description: "Auteur inconnu : « Auteur introuvable. »"
       content:
@@ -381,6 +548,88 @@ components:
         page:
           type: integer
           minimum: 1
+          maximum: 1000000
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
+    Genre:
+      type: string
+      enum: [novel, essay, poetry, theatre, comic]
+    BookInput:
+      type: object
+      additionalProperties: false
+      required: [title, isbn, year, genre, copies, authorId]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        isbn:
+          type: string
+          pattern: '^\d{13}$'
+          description: ISBN-13 valide, 13 chiffres sans tiret
+        year:
+          type: integer
+          minimum: 1450
+          description: Au plus l'année en cours plus un
+        genre:
+          $ref: '#/components/schemas/Genre'
+        copies:
+          type: integer
+          minimum: 1
+          maximum: 20
+        authorId:
+          type: integer
+          description: Identifiant d'un auteur existant (422 sinon)
+    AuthorSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+    Book:
+      type: object
+      additionalProperties: false
+      required: [id, title, isbn, year, genre, copies, author, createdAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        isbn:
+          type: string
+        year:
+          type: integer
+        genre:
+          $ref: '#/components/schemas/Genre'
+        copies:
+          type: integer
+        author:
+          $ref: '#/components/schemas/AuthorSummary'
+        createdAt:
+          type: string
+          format: date-time
+          description: En UTC (+00:00)
+    BookPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Book'
+        page:
+          type: integer
+          minimum: 1
+          maximum: 1000000
         limit:
           type: integer
           minimum: 1

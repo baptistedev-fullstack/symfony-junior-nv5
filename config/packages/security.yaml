@@ -9,7 +9,7 @@ security:
 
     firewalls:
         api:
-            pattern: ^/api
+            pattern: ^/api(/|$)
             # Aucune session : chaque requête porte son jeton, aucun cookie n'est envoyé.
             stateless: true
             provider: api_writer
@@ -20,4 +20,4 @@ security:
 
     # Lecture publique ; écriture réservée au porteur du jeton.
     access_control:
-        - { path: ^/api, methods: [POST, PUT, DELETE], roles: ROLE_WRITER }
+        - { path: ^/api(/|$), methods: [POST, PUT, DELETE], roles: ROLE_WRITER }

@@ -22,7 +22,7 @@ use Symfony\Component\Serializer\SerializerInterface;
 #[AsDecorator('serializer.normalizer.problem')]
 final readonly class ProblemNormalizer implements NormalizerInterface, SerializerAwareInterface
 {
-    private const array TITLES = [
+    public const array TITLES = [
         400 => 'Requête invalide',
         401 => 'Authentification requise',
         403 => 'Accès refusé',

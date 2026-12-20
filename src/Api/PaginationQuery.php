@@ -9,8 +9,11 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 class PaginationQuery
 {
+    public const int MAX_PAGE = 1_000_000;
+
     public function __construct(
-        #[Assert\Positive]
+        // La borne haute évite un dépassement d'entier dans offset() : une 400 plutôt qu'une 500.
+        #[Assert\Range(min: 1, max: self::MAX_PAGE)]
         public int $page = 1,
         #[Assert\Range(min: 1, max: 50)]
         public int $limit = 20,

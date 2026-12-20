@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Api\ProblemNormalizer;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,7 +29,7 @@ final class ProblemAuthenticationResponder implements AuthenticationEntryPointIn
     private function problem(string $detail, string $challenge): JsonResponse
     {
         return new JsonResponse(
-            ['type' => 'about:blank', 'title' => 'Authentification requise', 'status' => Response::HTTP_UNAUTHORIZED, 'detail' => $detail],
+            ['type' => 'about:blank', 'title' => ProblemNormalizer::TITLES[Response::HTTP_UNAUTHORIZED], 'status' => Response::HTTP_UNAUTHORIZED, 'detail' => $detail],
             Response::HTTP_UNAUTHORIZED,
             ['Content-Type' => 'application/problem+json', 'WWW-Authenticate' => $challenge],
         );

@@ -59,7 +59,6 @@ final class ProblemNormalizerTest extends KernelTestCase
         $data = $normalizer->normalize(FlattenException::createFromThrowable($exception), 'json', ['exception' => $exception, 'debug' => $debug]);
         $this->assertIsArray($data);
 
-        /* @var array<string, mixed> $data */
         return $data;
     }
 }

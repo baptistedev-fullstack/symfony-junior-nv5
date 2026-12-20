@@ -14,29 +14,35 @@ class Book
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['author:item'])]
+    #[Groups(['author:item', 'book:read'])]
     private ?int $id = null;
 
     #[ORM\Column]
+    #[Groups(['book:read'])]
     private DatePoint $createdAt;
 
     public function __construct(
         #[ORM\Column(length: 200)]
-        #[Groups(['author:item'])]
+        #[Groups(['author:item', 'book:read'])]
         private string $title,
         // ISBN-13 sans tiret.
         #[ORM\Column(length: 13, unique: true)]
+        #[Groups(['book:read'])]
         private string $isbn,
         #[ORM\Column]
-        #[Groups(['author:item'])]
+        #[Groups(['author:item', 'book:read'])]
         private int $year,
         #[ORM\Column(enumType: Genre::class)]
+        #[Groups(['book:read'])]
         private Genre $genre,
         #[ORM\Column]
+        #[Groups(['book:read'])]
         private int $copies,
         // Pas de onDelete: CASCADE : supprimer un auteur qui a des livres est refusé par le code, pas par la base.
         #[ORM\ManyToOne(inversedBy: 'books')]
         #[ORM\JoinColumn(nullable: false)]
+        // Résumé {id, name} : seuls ces deux champs de l'auteur sont dans le groupe book:read.
+        #[Groups(['book:read'])]
         private Author $author,
         DatePoint $createdAt,
     ) {

@@ -83,6 +83,32 @@ final class AuthorControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/authors', 'get');
     }
 
+    public function testHugePageIs400NotAServerError(): void
+    {
+        $this->request('GET', '/api/authors?page=461168601842738792&limit=20');
+
+        $this->assertProblem(400);
+        $this->assertSame(['page' => 'Cette valeur doit être comprise entre 1 et 1000000.'], $this->violations());
+        $this->assertMatchesContract('/api/authors', 'get');
+    }
+
+    public function testBodyThatIsNotAnObjectIsA422InFrench(): void
+    {
+        foreach (['"abc"', 'null', '[1]', '42'] as $raw) {
+            $this->client->request('POST', '/api/authors', server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => 'Bearer '.self::writeToken(),
+            ], content: $raw);
+
+            $this->assertLessThan(500, $this->client->getResponse()->getStatusCode(), $raw);
+            $this->assertProblem(422);
+            foreach ($this->violations() as $message) {
+                $this->assertStringNotContainsString('This ', $message, $raw);
+            }
+            $this->assertMatchesContract('/api/authors', 'post');
+        }
+    }
+
     public function testCreateReturns201WithLocation(): void
     {
         $this->request('POST', '/api/authors', ['name' => 'Colette', 'birthYear' => 1873], auth: true);

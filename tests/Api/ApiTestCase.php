@@ -107,6 +107,8 @@ abstract class ApiTestCase extends WebTestCase
         }
         self::assertArrayNotHasKey('class', $body);
         self::assertArrayNotHasKey('trace', $body);
+        self::assertArrayNotHasKey('hint', $body);
+        self::assertArrayNotHasKey('template', $body);
         foreach ($body['violations'] ?? [] as $violation) {
             self::assertIsArray($violation);
             self::assertArrayNotHasKey('template', $violation);
