@@ -7,6 +7,7 @@ use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: AuthorRepository::class)]
 class Author
@@ -14,21 +15,27 @@ class Author
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['author:read'])]
     private ?int $id = null;
 
     #[ORM\Column]
+    #[Groups(['author:read'])]
     private DatePoint $createdAt;
 
     /**
      * @var Collection<int, Book>
      */
     #[ORM\OneToMany(targetEntity: Book::class, mappedBy: 'author')]
+    #[ORM\OrderBy(['id' => 'ASC'])]
+    #[Groups(['author:item'])]
     private Collection $books;
 
     public function __construct(
         #[ORM\Column(length: 120)]
+        #[Groups(['author:read'])]
         private string $name,
         #[ORM\Column(nullable: true)]
+        #[Groups(['author:read'])]
         private ?int $birthYear,
         DatePoint $createdAt,
     ) {

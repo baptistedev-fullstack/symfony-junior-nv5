@@ -1,0 +1,3 @@
+# Messages du serializer que Symfony ne traduit pas encore en français.
+'This value was of an unexpected type.': 'Cette valeur est d''un type inattendu.'
+'This attribute was not expected.': 'Ce champ n''était pas attendu.'

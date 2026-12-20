@@ -6,6 +6,7 @@ use App\Library\Genre;
 use App\Repository\BookRepository;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Clock\DatePoint;
+use Symfony\Component\Serializer\Attribute\Groups;
 
 #[ORM\Entity(repositoryClass: BookRepository::class)]
 class Book
@@ -13,6 +14,7 @@ class Book
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
+    #[Groups(['author:item'])]
     private ?int $id = null;
 
     #[ORM\Column]
@@ -20,11 +22,13 @@ class Book
 
     public function __construct(
         #[ORM\Column(length: 200)]
+        #[Groups(['author:item'])]
         private string $title,
         // ISBN-13 sans tiret.
         #[ORM\Column(length: 13, unique: true)]
         private string $isbn,
         #[ORM\Column]
+        #[Groups(['author:item'])]
         private int $year,
         #[ORM\Column(enumType: Genre::class)]
         private Genre $genre,

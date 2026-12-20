@@ -1,0 +1,390 @@
+openapi: 3.1.0
+info:
+  title: API de bibliothèque
+  version: 1.0.0
+  description: |
+    Auteurs, livres et emprunts. Lecture publique ; écriture (POST, PUT, DELETE) avec
+    « Authorization: Bearer <jeton> ». Toute erreur est un document application/problem+json (RFC 9457).
+    Un jeton invalide est refusé en 401 même sur une lecture : l'authentification tourne dès que l'en-tête est présent.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8000
+
+tags:
+  - name: Auteurs
+  - name: Contrat
+
+paths:
+  /openapi.yaml:
+    get:
+      operationId: getContract
+      summary: Ce contrat, au format YAML
+      tags: [Contrat]
+      responses:
+        '200':
+          description: Contrat OpenAPI
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /api/authors:
+    get:
+      operationId: listAuthors
+      summary: Liste paginée des auteurs
+      tags: [Auteurs]
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Une page d'auteurs
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            Link:
+              $ref: '#/components/headers/Link'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorPage'
+        '400':
+          $ref: '#/components/responses/InvalidQuery'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+    post:
+      operationId: createAuthor
+      summary: Crée un auteur
+      tags: [Auteurs]
+      security:
+        - bearerAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/AuthorInput'
+      responses:
+        '201':
+          description: Auteur créé
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Author'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/authors/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      operationId: getAuthor
+      summary: Un auteur et le résumé de ses livres
+      tags: [Auteurs]
+      responses:
+        '200':
+          description: L'auteur
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorDetail'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+        '404':
+          $ref: '#/components/responses/AuthorNotFound'
+    put:
+      operationId: replaceAuthor
+      summary: Remplace un auteur (tous les champs)
+      tags: [Auteurs]
+      security:
+        - bearerAuth: []
+      requestBody:
+        $ref: '#/components/requestBodies/AuthorInput'
+      responses:
+        '200':
+          description: Auteur remplacé, même identifiant
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Author'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/AuthorNotFound'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteAuthor
+      summary: Supprime un auteur qui n'a plus de livres
+      tags: [Auteurs]
+      security:
+        - bearerAuth: []
+      responses:
+        '204':
+          description: Auteur supprimé
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/AuthorNotFound'
+        '409':
+          description: "L'auteur a encore des livres : « Cet auteur a encore des livres : supprimez-les d'abord. »"
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Jeton d'écriture, valeur de API_WRITE_TOKEN côté serveur.
+
+  parameters:
+    id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+
+  headers:
+    Location:
+      description: Chemin de la ressource créée
+      required: true
+      schema:
+        type: string
+    X-Total-Count:
+      description: Nombre total d'éléments, toutes pages confondues
+      required: true
+      schema:
+        type: string
+        pattern: '^\d+$'
+    Link:
+      description: Liens first, prev (si page > 1), next (si elle existe) et last (RFC 8288)
+      required: true
+      schema:
+        type: string
+    WWW-Authenticate:
+      description: Bearer, ou Bearer error="invalid_token" pour un jeton refusé
+      required: true
+      schema:
+        type: string
+
+  requestBodies:
+    AuthorInput:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AuthorInput'
+
+  responses:
+    MalformedJson:
+      description: "Corps JSON mal formé : « Requête invalide. »"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidQuery:
+      description: Paramètre de requête invalide (page ou limit), avec la liste des violations
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    Unauthorized:
+      description: "Jeton absent (« Jeton d'accès requis. ») ou refusé (« Jeton d'accès invalide. »)"
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WWW-Authenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidToken:
+      description: "Jeton fourni mais refusé, même sur une lecture publique : « Jeton d'accès invalide. »"
+      headers:
+        WWW-Authenticate:
+          $ref: '#/components/headers/WWW-Authenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: "Corps qui n'est pas envoyé en application/json : « Type de contenu non supporté. »"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ValidationFailed:
+      description: Données invalides (champ manquant, mauvais type, champ inconnu, contrainte violée)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ValidationProblem'
+    AuthorNotFound:
+      description: "Auteur inconnu : « Auteur introuvable. »"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail]
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+          examples: [Ressource introuvable]
+        status:
+          type: integer
+        detail:
+          type: string
+          examples: [Auteur introuvable.]
+    ValidationProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail, violations]
+      properties:
+        type:
+          type: string
+          const: about:blank
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+          description: "Une ligne « champ: message » par violation"
+        violations:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Violation'
+    Violation:
+      type: object
+      additionalProperties: false
+      required: [propertyPath, title, parameters]
+      properties:
+        propertyPath:
+          type: string
+          examples: [name]
+        title:
+          type: string
+          examples: [Cette valeur ne doit pas être vide.]
+        parameters:
+          description: Valeurs du message ; un tableau vide quand il n'y en a aucune
+          type: [object, array]
+        type:
+          type: string
+          description: Identifiant de la contrainte (urn:uuid:…)
+    AuthorInput:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        birthYear:
+          type: [integer, 'null']
+          minimum: -3000
+          description: Au plus l'année en cours
+    Author:
+      type: object
+      additionalProperties: false
+      required: [id, name, birthYear, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        birthYear:
+          type: [integer, 'null']
+        createdAt:
+          type: string
+          format: date-time
+          description: En UTC (+00:00)
+    AuthorDetail:
+      type: object
+      additionalProperties: false
+      required: [id, name, birthYear, createdAt, books]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        birthYear:
+          type: [integer, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        books:
+          type: array
+          items:
+            $ref: '#/components/schemas/BookSummary'
+    BookSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, year]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        year:
+          type: integer
+    AuthorPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Author'
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
