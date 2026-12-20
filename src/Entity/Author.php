@@ -1,0 +1,81 @@
+<?php
+
+namespace App\Entity;
+
+use App\Repository\AuthorRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Clock\DatePoint;
+
+#[ORM\Entity(repositoryClass: AuthorRepository::class)]
+class Author
+{
+    #[ORM\Id]
+    #[ORM\GeneratedValue]
+    #[ORM\Column]
+    private ?int $id = null;
+
+    #[ORM\Column]
+    private DatePoint $createdAt;
+
+    /**
+     * @var Collection<int, Book>
+     */
+    #[ORM\OneToMany(targetEntity: Book::class, mappedBy: 'author')]
+    private Collection $books;
+
+    public function __construct(
+        #[ORM\Column(length: 120)]
+        private string $name,
+        #[ORM\Column(nullable: true)]
+        private ?int $birthYear,
+        DatePoint $createdAt,
+    ) {
+        // Doctrine enregistre l'heure sans fuseau : on convertit une fois pour toutes en UTC.
+        $this->createdAt = $createdAt->setTimezone(new \DateTimeZone('UTC'));
+        $this->books = new ArrayCollection();
+    }
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    public function setName(string $name): static
+    {
+        $this->name = $name;
+
+        return $this;
+    }
+
+    public function getBirthYear(): ?int
+    {
+        return $this->birthYear;
+    }
+
+    public function setBirthYear(?int $birthYear): static
+    {
+        $this->birthYear = $birthYear;
+
+        return $this;
+    }
+
+    public function getCreatedAt(): DatePoint
+    {
+        return $this->createdAt;
+    }
+
+    /**
+     * @return Collection<int, Book>
+     */
+    public function getBooks(): Collection
+    {
+        return $this->books;
+    }
+}
