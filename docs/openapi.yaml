@@ -15,6 +15,7 @@ servers:
 tags:
   - name: Auteurs
   - name: Livres
+  - name: Emprunts
   - name: Contrat
 
 paths:
@@ -151,8 +152,9 @@ paths:
       summary: Liste paginée des livres, filtrable
       description: |
         Filtres facultatifs et combinables. Un filtre inutilisable (genre inconnu, année qui n'est pas un nombre,
-        identifiant qui n'est pas un nombre) est ignoré : la liste n'est pas filtrée par lui. Une limite hors bornes,
-        elle, est refusée en 400.
+        identifiant qui n'est pas un nombre) est ignoré : la liste n'est pas filtrée par lui. Il en va de même
+        pour page et limit : `?limit=abc` donne la limite par défaut (20). Une limite hors bornes, elle, est refusée
+        en 400, comme un authorId ou une année hors de la plage des entiers 32 bits.
       tags: [Livres]
       parameters:
         - $ref: '#/components/parameters/page'
@@ -169,12 +171,16 @@ paths:
           description: Livres de cet auteur
           schema:
             type: integer
+            minimum: -2147483648
+            maximum: 2147483647
         - name: year
           in: query
           required: false
           description: Livres parus cette année-là
           schema:
             type: integer
+            minimum: -2147483648
+            maximum: 2147483647
       responses:
         '200':
           description: Une page de livres
@@ -286,6 +292,127 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /api/loans:
+    get:
+      operationId: listLoans
+      summary: Liste paginée des emprunts, filtrable par statut
+      description: |
+        Le statut est calculé à l'heure de la requête : en retard quand l'échéance est passée.
+        Un statut inconnu, une page ou une limite qui n'est pas un nombre sont ignorés ; une limite hors bornes
+        est refusée en 400.
+      tags: [Emprunts]
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/limit'
+        - name: status
+          in: query
+          required: false
+          description: Statut exact ; une autre valeur est ignorée
+          schema:
+            $ref: '#/components/schemas/LoanStatus'
+      responses:
+        '200':
+          description: Une page d'emprunts
+          headers:
+            X-Total-Count:
+              $ref: '#/components/headers/X-Total-Count'
+            Link:
+              $ref: '#/components/headers/Link'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanPage'
+        '400':
+          $ref: '#/components/responses/InvalidQuery'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+    post:
+      operationId: createLoan
+      summary: Emprunte un livre pour 21 jours
+      description: |
+        Deux emprunts simultanés du dernier exemplaire : le second attend la fin du premier (verrou sur le livre),
+        puis reçoit la 409.
+      tags: [Emprunts]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanInput'
+      responses:
+        '201':
+          description: Emprunt créé
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '400':
+          $ref: '#/components/responses/MalformedJson'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: "Tous les exemplaires sont empruntés : « Aucun exemplaire disponible pour ce livre. »"
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+
+  /api/loans/{id}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    get:
+      operationId: getLoan
+      summary: Un emprunt
+      tags: [Emprunts]
+      responses:
+        '200':
+          description: L'emprunt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/InvalidToken'
+        '404':
+          $ref: '#/components/responses/LoanNotFound'
+
+  /api/loans/{id}/return:
+    parameters:
+      - $ref: '#/components/parameters/id'
+    post:
+      operationId: returnLoan
+      summary: Rend un emprunt
+      description: Sans corps. La date de retour est l'heure de la requête, jamais avant la date d'emprunt.
+      tags: [Emprunts]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Emprunt rendu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/LoanNotFound'
+        '409':
+          description: "Emprunt déjà rendu : « Cet emprunt est déjà rendu. »"
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -365,7 +492,7 @@ components:
           schema:
             $ref: '#/components/schemas/Problem'
     InvalidQuery:
-      description: Paramètre de requête invalide (page ou limit), avec la liste des violations
+      description: Paramètre de requête invalide (page ou limit hors bornes, nombre hors des entiers 32 bits), avec la liste des violations
       content:
         application/problem+json:
           schema:
@@ -397,9 +524,10 @@ components:
     ValidationFailed:
       description: |
         Données invalides : champ manquant, mauvais type, champ inconnu, contrainte violée, genre inconnu,
-        auteur inexistant (« Auteur 999 introuvable. »). Un corps JSON valide qui n'est pas un objet
-        (`"abc"`, `null`, `[1]`) est aussi une 422, avec les violations correspondantes.
-        Seul l'auteur inexistant n'a pas de liste `violations` : le détail porte le message.
+        auteur ou livre inexistant (« Auteur 999 introuvable. », « Livre 999 introuvable. »). Un corps JSON valide
+        qui n'est pas un objet (`"abc"`, `null`, `[1]`) est aussi une 422, avec les violations correspondantes.
+        Les violations d'un objet imbriqué portent son chemin (`borrower.email`).
+        Seuls l'auteur et le livre inexistants n'ont pas de liste `violations` : le détail porte le message.
       content:
         application/problem+json:
           schema:
@@ -414,6 +542,12 @@ components:
             $ref: '#/components/schemas/Problem'
     BookNotFound:
       description: "Livre inconnu : « Livre introuvable. »"
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    LoanNotFound:
+      description: "Emprunt inconnu : « Emprunt introuvable. »"
       content:
         application/problem+json:
           schema:
@@ -626,6 +760,90 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Book'
+        page:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+        total:
+          type: integer
+          minimum: 0
+    LoanStatus:
+      type: string
+      enum: [ongoing, overdue, returned]
+    BorrowerInput:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          format: email
+          maxLength: 180
+    LoanInput:
+      type: object
+      additionalProperties: false
+      required: [bookId, borrower]
+      properties:
+        bookId:
+          type: integer
+          description: Identifiant d'un livre existant (422 sinon)
+        borrower:
+          $ref: '#/components/schemas/BorrowerInput'
+    Loan:
+      type: object
+      additionalProperties: false
+      required: [id, book, borrower, borrowedAt, dueAt, returnedAt, status]
+      properties:
+        id:
+          type: integer
+        book:
+          type: object
+          additionalProperties: false
+          required: [id, title]
+          properties:
+            id:
+              type: integer
+            title:
+              type: string
+        borrower:
+          type: object
+          additionalProperties: false
+          required: [name, email]
+          properties:
+            name:
+              type: string
+            email:
+              type: string
+        borrowedAt:
+          type: string
+          format: date-time
+          description: En UTC (+00:00)
+        dueAt:
+          type: string
+          format: date-time
+          description: 21 jours après l'emprunt
+        returnedAt:
+          type: [string, 'null']
+          format: date-time
+        status:
+          $ref: '#/components/schemas/LoanStatus'
+    LoanPage:
+      type: object
+      additionalProperties: false
+      required: [items, page, limit, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Loan'
         page:
           type: integer
           minimum: 1

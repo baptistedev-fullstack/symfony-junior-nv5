@@ -79,6 +79,16 @@ final class BookControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/books', 'get');
     }
 
+    public function testLimitThatIsNotANumberIsIgnored(): void
+    {
+        // Comme les filtres : une limite inutilisable est ignorée (20 par défaut) ; une limite hors bornes est une 400.
+        $this->request('GET', '/api/books?limit=abc&page=abc');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame([1, 20, 10], [$this->json()['page'], $this->json()['limit'], $this->json()['total']]);
+        $this->assertMatchesContract('/api/books', 'get');
+    }
+
     public function testLimitOutOfRangeIsStill400(): void
     {
         $this->request('GET', '/api/books?limit=500&genre=manga');
@@ -303,18 +313,6 @@ final class BookControllerTest extends ApiTestCase
 
     public function testBodyThatIsNotAnObjectIsA422InFrench(): void
     {
-        foreach (['"abc"', 'null', '[1]', '42'] as $raw) {
-            $this->client->request('POST', '/api/books', server: [
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_AUTHORIZATION' => 'Bearer '.self::writeToken(),
-            ], content: $raw);
-
-            $this->assertLessThan(500, $this->client->getResponse()->getStatusCode(), $raw);
-            $this->assertProblem(422);
-            foreach ($this->violations() as $message) {
-                $this->assertStringNotContainsString('This ', $message, $raw);
-            }
-            $this->assertMatchesContract('/api/books', 'post');
-        }
+        $this->assertNonObjectBodiesAre422('/api/books');
     }
 }

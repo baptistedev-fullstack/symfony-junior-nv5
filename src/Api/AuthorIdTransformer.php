@@ -5,7 +5,7 @@ namespace App\Api;
 use App\Dto\BookInput;
 use App\Entity\Author;
 use App\Entity\Book;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Repository\AuthorRepository;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\ObjectMapper\TransformCallableInterface;
 
@@ -16,7 +16,7 @@ use Symfony\Component\ObjectMapper\TransformCallableInterface;
  */
 final readonly class AuthorIdTransformer implements TransformCallableInterface
 {
-    public function __construct(private EntityManagerInterface $entityManager)
+    public function __construct(private AuthorRepository $authors)
     {
     }
 
@@ -24,7 +24,8 @@ final readonly class AuthorIdTransformer implements TransformCallableInterface
     {
         \assert(\is_int($value));
 
-        return $this->entityManager->find(Author::class, $value)
+        // Le dépôt rend null pour un identifiant hors de la colonne integer : 422, pas 500.
+        return $this->authors->find($value)
             ?? throw new UnprocessableEntityHttpException(\sprintf('Auteur %d introuvable.', $value));
     }
 }

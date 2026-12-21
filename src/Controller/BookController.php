@@ -90,15 +90,20 @@ final class BookController extends AbstractController
     #[Route('/{id}', name: 'api_books_delete', methods: ['DELETE'])]
     public function delete(
         #[MapEntity(message: 'Livre introuvable.')] Book $book,
+        BookRepository $books,
         LoanRepository $loans,
         EntityManagerInterface $entityManager,
     ): Response {
-        if ($loans->hasOngoingLoans($book)) {
-            throw new ConflictHttpException('Ce livre a un emprunt en cours.');
-        }
-        // Les emprunts rendus partent avec le livre : la clé étrangère de Loan::book est en ON DELETE CASCADE.
-        $entityManager->remove($book);
-        $entityManager->flush();
+        $entityManager->wrapInTransaction(function () use ($book, $books, $loans, $entityManager): void {
+            // Même verrou que LoanService::borrow() : un emprunt qui s'écrit en ce moment est fini avant le comptage.
+            // Sans lui, la suppression ne le verrait pas et l'emporterait sans bruit (ON DELETE CASCADE).
+            $books->lockForWriting($book);
+            if ($loans->hasOngoingLoans($book)) {
+                throw new ConflictHttpException('Ce livre a un emprunt en cours.');
+            }
+            // Les emprunts rendus partent avec le livre : la clé étrangère de Loan::book est en ON DELETE CASCADE.
+            $entityManager->remove($book);
+        });
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

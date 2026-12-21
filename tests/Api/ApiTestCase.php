@@ -58,10 +58,10 @@ abstract class ApiTestCase extends WebTestCase
     }
 
     /**
-     * @param array<mixed>          $json    corps envoyé en JSON, avec l'en-tête Content-Type: application/json
-     * @param array<string, string> $headers en-têtes HTTP supplémentaires, par nom (« Accept », « Authorization »)
+     * @param array<mixed>|string|null $json    corps envoyé en JSON (un texte est envoyé tel quel), avec l'en-tête Content-Type: application/json
+     * @param array<string, string>    $headers en-têtes HTTP supplémentaires, par nom (« Accept », « Authorization », « Content-Type »)
      */
-    protected function request(string $method, string $uri, ?array $json = null, bool $auth = false, array $headers = []): Response
+    protected function request(string $method, string $uri, array|string|null $json = null, bool $auth = false, array $headers = []): Response
     {
         $server = [];
         if (null !== $json) {
@@ -75,7 +75,7 @@ abstract class ApiTestCase extends WebTestCase
             $server['CONTENT_TYPE' === $key ? $key : 'HTTP_'.$key] = $value;
         }
 
-        $this->client->request($method, $uri, server: $server, content: null === $json ? null : json_encode($json, \JSON_THROW_ON_ERROR));
+        $this->client->request($method, $uri, server: $server, content: \is_array($json) ? json_encode($json, \JSON_THROW_ON_ERROR) : $json);
 
         return $this->client->getResponse();
     }
@@ -114,6 +114,26 @@ abstract class ApiTestCase extends WebTestCase
             self::assertArrayNotHasKey('template', $violation);
             self::assertIsArray($violation['parameters'] ?? []);
             self::assertArrayNotHasKey('hint', $violation['parameters'] ?? []);
+        }
+    }
+
+    /**
+     * Un corps JSON valide qui n'est pas un objet est une 422 en français, jamais une 500, conforme au contrat.
+     */
+    protected function assertNonObjectBodiesAre422(string $path): void
+    {
+        foreach (['"abc"', 'null', '[1]', '42'] as $raw) {
+            $this->client->request('POST', $path, server: [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_AUTHORIZATION' => 'Bearer '.self::writeToken(),
+            ], content: $raw);
+
+            $this->assertLessThan(500, $this->client->getResponse()->getStatusCode(), $raw);
+            $this->assertProblem(422);
+            foreach ($this->violations() as $message) {
+                $this->assertStringNotContainsString('This ', $message, $raw);
+            }
+            $this->assertMatchesContract($path, 'post');
         }
     }
 

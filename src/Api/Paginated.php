@@ -21,11 +21,12 @@ final readonly class Paginated
     /**
      * @template T of object
      *
-     * @param Paginator<T>         $paginator   requête déjà limitée à la page demandée
-     * @param array<string, mixed> $routeParams paramètres de la route de la liste, hors page et limit
-     * @param list<string>         $groups      groupes de sérialisation des éléments
+     * @param Paginator<T>               $paginator   requête déjà limitée à la page demandée
+     * @param array<string, mixed>       $routeParams paramètres de la route de la liste, hors page et limit
+     * @param list<string>               $groups      groupes de sérialisation des éléments
+     * @param (\Closure(T): object)|null $view        sortie de chaque élément, si ce n'est pas l'entité elle-même
      */
-    public function response(Paginator $paginator, PaginationQuery $query, string $route, array $routeParams, array $groups): JsonResponse
+    public function response(Paginator $paginator, PaginationQuery $query, string $route, array $routeParams, array $groups, ?\Closure $view = null): JsonResponse
     {
         $total = \count($paginator);
         $lastPage = max(1, (int) ceil($total / $query->limit));
@@ -49,8 +50,9 @@ final readonly class Paginated
             $links,
         ));
 
+        $items = iterator_to_array($paginator, false);
         $body = [
-            'items' => iterator_to_array($paginator, false),
+            'items' => null === $view ? $items : array_map($view, $items),
             'page' => $query->page,
             'limit' => $query->limit,
             'total' => $total,

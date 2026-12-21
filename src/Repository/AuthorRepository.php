@@ -4,14 +4,13 @@ namespace App\Repository;
 
 use App\Api\PaginationQuery;
 use App\Entity\Author;
-use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
- * @extends ServiceEntityRepository<Author>
+ * @extends IntegerIdRepository<Author>
  */
-class AuthorRepository extends ServiceEntityRepository
+class AuthorRepository extends IntegerIdRepository
 {
     public function __construct(ManagerRegistry $registry)
     {

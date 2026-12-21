@@ -94,19 +94,7 @@ final class AuthorControllerTest extends ApiTestCase
 
     public function testBodyThatIsNotAnObjectIsA422InFrench(): void
     {
-        foreach (['"abc"', 'null', '[1]', '42'] as $raw) {
-            $this->client->request('POST', '/api/authors', server: [
-                'CONTENT_TYPE' => 'application/json',
-                'HTTP_AUTHORIZATION' => 'Bearer '.self::writeToken(),
-            ], content: $raw);
-
-            $this->assertLessThan(500, $this->client->getResponse()->getStatusCode(), $raw);
-            $this->assertProblem(422);
-            foreach ($this->violations() as $message) {
-                $this->assertStringNotContainsString('This ', $message, $raw);
-            }
-            $this->assertMatchesContract('/api/authors', 'post');
-        }
+        $this->assertNonObjectBodiesAre422('/api/authors');
     }
 
     public function testCreateReturns201WithLocation(): void

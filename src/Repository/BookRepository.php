@@ -5,14 +5,14 @@ namespace App\Repository;
 use App\Dto\BookFilter;
 use App\Entity\Author;
 use App\Entity\Book;
-use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 
 /**
- * @extends ServiceEntityRepository<Book>
+ * @extends IntegerIdRepository<Book>
  */
-class BookRepository extends ServiceEntityRepository
+class BookRepository extends IntegerIdRepository
 {
     public function __construct(ManagerRegistry $registry)
     {
@@ -41,6 +41,15 @@ class BookRepository extends ServiceEntityRepository
         }
 
         return new Paginator($qb);
+    }
+
+    /**
+     * Verrouille la ligne du livre jusqu'à la fin de la transaction en cours (SELECT … FOR UPDATE) et relit le livre.
+     * Un emprunt et une suppression du même livre passent ainsi l'un après l'autre : chacun voit les emprunts de l'autre.
+     */
+    public function lockForWriting(Book $book): void
+    {
+        $this->getEntityManager()->refresh($book, LockMode::PESSIMISTIC_WRITE);
     }
 
     public function existsForAuthor(Author $author): bool
