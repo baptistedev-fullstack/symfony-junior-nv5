@@ -116,6 +116,21 @@ alertes_frankenphp() {
   docker logs "$conteneur" 2>&1 | grep -cE '"level":"(warn|error)".*"logger":"frankenphp"'
 }
 
+# Le relevé de départ, pris après le redémarrage voulu : FrankenPHP peut encore journaliser ce redémarrage un peu plus
+# tard. On attend que le nombre d'avertissements ne bouge plus pendant une seconde (dix secondes au plus).
+alertes_stables() {
+  precedent="$(alertes_frankenphp)"
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    courant="$(alertes_frankenphp)"
+    if [ "$courant" = "$precedent" ]; then
+      break
+    fi
+    precedent="$courant"
+  done
+  echo "$precedent"
+}
+
 # requete <méthode> <chemin> [options de curl...] -> statut dans $statut, en-têtes et corps dans $dossier.
 requete() {
   methode="$1"
@@ -217,7 +232,7 @@ redemarrages="$valeur"
 # Les morts imprévues sont comptées à part ; la métrique n'existe qu'après la première. Le journal la double.
 metrique frankenphp_worker_crashes
 morts="$valeur"
-alertes="$(alertes_frankenphp)"
+alertes="$(alertes_stables)"
 # Levée dans wrapInTransaction() : Doctrine annule la transaction et ferme l'EntityManager.
 ecrire POST /api/loans "$emprunt"
 probleme "dernier exemplaire déjà emprunté" 409 'Conflit' 'Aucun exemplaire disponible pour ce livre.'
