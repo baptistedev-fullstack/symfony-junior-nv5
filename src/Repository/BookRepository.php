@@ -5,7 +5,6 @@ namespace App\Repository;
 use App\Dto\BookFilter;
 use App\Entity\Author;
 use App\Entity\Book;
-use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -46,10 +45,23 @@ class BookRepository extends IntegerIdRepository
     /**
      * Verrouille la ligne du livre jusqu'à la fin de la transaction en cours (SELECT … FOR UPDATE) et relit le livre.
      * Un emprunt et une suppression du même livre passent ainsi l'un après l'autre : chacun voit les emprunts de l'autre.
+     *
+     * Rend false si la ligne n'existe plus : une suppression simultanée a été validée pendant l'attente du verrou.
+     * refresh() ne le dirait pas (une relecture vide laisse l'entité telle quelle) : d'où la lecture de l'id d'abord.
      */
-    public function lockForWriting(Book $book): void
+    public function lockForWriting(Book $book): bool
     {
-        $this->getEntityManager()->refresh($book, LockMode::PESSIMISTIC_WRITE);
+        $entityManager = $this->getEntityManager();
+        $locked = $entityManager->getConnection()->fetchOne(
+            'SELECT id FROM book WHERE id = ? FOR UPDATE',
+            [$book->getId()],
+        );
+        if (false === $locked) {
+            return false;
+        }
+        $entityManager->refresh($book);
+
+        return true;
     }
 
     public function existsForAuthor(Author $author): bool

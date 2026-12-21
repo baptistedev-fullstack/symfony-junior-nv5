@@ -191,6 +191,36 @@ final class LoanServiceTest extends KernelTestCase
     }
 
     /**
+     * L'ordre inverse : la suppression du livre tient le verrou quand l'emprunt arrive. L'emprunt a déjà trouvé le livre
+     * (BookFinder), puis attend le verrou ; après le COMMIT, la ligne n'existe plus. Il doit répondre 422, comme pour
+     * un livre inconnu, et non laisser la clé étrangère de loan.book_id refuser l'INSERT en 500.
+     */
+    #[SkipDatabaseRollback]
+    public function testBorrowingABookConcurrentlyDeletedIs422(): void
+    {
+        $book = $this->createBook($this->createAuthor(self::RACE_AUTHOR), self::RACE_ISBN, copies: 1);
+        $this->entityManager()->flush();
+
+        // Première connexion : ce que fait BookController::delete() dans sa transaction, arrêté avant le COMMIT.
+        $connection = $this->connection();
+        $connection->beginTransaction();
+        $connection->fetchOne('SELECT id FROM book WHERE id = ? FOR UPDATE', [$book->getId()]);
+        $connection->delete('book', ['id' => $book->getId()]);
+        $race = ConcurrentRequest::start('POST', '/api/loans', [
+            'bookId' => $book->getId(),
+            'borrower' => ['name' => 'Camille Durand', 'email' => 'camille@example.com'],
+        ]);
+
+        $this->assertTrue($race->waitsForALock($connection), 'L\'emprunt doit attendre la suppression du livre.');
+        $connection->commit();
+        [$status, $body] = $race->finish();
+
+        $this->assertSame(422, $status);
+        $this->assertSame(\sprintf('Livre %d introuvable.', $book->getId()), $body['detail'] ?? null);
+        $this->assertSame(0, $this->loanCount($book));
+    }
+
+    /**
      * Deux retours simultanés du même emprunt : le second attend le premier, relit l'emprunt et reçoit la 409,
      * au lieu d'écraser la date de retour.
      */

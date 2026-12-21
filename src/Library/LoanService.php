@@ -11,6 +11,7 @@ use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Clock\DatePoint;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
  * Emprunt et retour d'un livre. L'heure vient de l'horloge de symfony/clock.
@@ -27,13 +28,16 @@ final readonly class LoanService
     /**
      * Deux emprunts simultanés du dernier exemplaire : le verrou sur la ligne du livre fait attendre le second
      * jusqu'à la fin de la transaction du premier ; il compte alors l'emprunt de celui-ci et reçoit NoCopyAvailable.
+     * Si c'est une suppression du livre qui tenait le verrou, le livre n'existe plus : 422, comme un livre inconnu.
      *
      * @throws NoCopyAvailable
      */
     public function borrow(Book $book, Borrower $borrower): Loan
     {
         return $this->entityManager->wrapInTransaction(function () use ($book, $borrower): Loan {
-            $this->books->lockForWriting($book);
+            if (!$this->books->lockForWriting($book)) {
+                throw new UnprocessableEntityHttpException(\sprintf('Livre %d introuvable.', $book->getId()));
+            }
             if ($this->loans->countOngoingFor($book) >= $book->getCopies()) {
                 throw new NoCopyAvailable();
             }

@@ -65,7 +65,7 @@ erDiagram
 
 L'index unique `UNIQ_CBE5A331CC1CF4E6` garantit qu'un ISBN n'existe qu'une fois. Le contrôleur cherche d'abord un doublon pour répondre 409 avec un message clair. Si deux créations simultanées passent ce contrôle, l'index refuse la seconde, et le contrôleur transforme l'erreur de Doctrine en 409 : voir `flush()` dans [BookController](../src/Controller/BookController.php).
 
-**La clé étrangère `author_id` n'a pas de `ON DELETE CASCADE`.** Supprimer un auteur qui a des livres est refusé par le code, avec un 409 expliqué (`Cet auteur a encore des livres : supprimez-les d'abord.`), avant que la base n'ait à le refuser. Sans ce contrôle, la clé étrangère donnerait une erreur 500.
+**La clé étrangère `author_id` n'a pas de `ON DELETE CASCADE`.** Supprimer un auteur qui a des livres est refusé par le code, avec un 409 expliqué (`Cet auteur a encore des livres : supprimez-les d'abord.`), avant que la base n'ait à le refuser. Ce contrôle ne suffit pas seul : il ne voit pas un livre qu'une requête simultanée est en train d'écrire pour cet auteur. La clé étrangère refuse alors la suppression, et le contrôleur transforme l'erreur de Doctrine (`ForeignKeyConstraintViolationException`) en ce même 409. L'ordre inverse aussi : un livre écrit pour un auteur supprimé entre-temps est refusé par la clé étrangère, et `flush()` dans [BookController](../src/Controller/BookController.php) répond 422 `Auteur 12 introuvable.`, comme pour un auteur inconnu. Sans ces deux `catch`, la clé étrangère donnerait une erreur 500. Les tests : [ConcurrentDeletionTest](../tests/Controller/ConcurrentDeletionTest.php).
 
 ### `loan` : les emprunts
 
@@ -80,7 +80,7 @@ L'index unique `UNIQ_CBE5A331CC1CF4E6` garantit qu'un ISBN n'existe qu'une fois.
 
 **Le statut n'est pas une colonne.** « En cours », « en retard » ou « rendu » se déduit de `returned_at`, de `due_at` et de l'heure de la requête : `Loan::status()` le calcule, et `LoanRepository::paginate()` fait le même calcul en SQL pour le filtre `?status=`. Une colonne `status` serait fausse dès le lendemain de l'échéance, à moins qu'une tâche ne la mette à jour chaque nuit.
 
-**La clé étrangère `book_id` est en `ON DELETE CASCADE`.** Supprimer un livre supprime ses emprunts. Le code ne le permet que si tous ses emprunts sont rendus : un livre avec un emprunt en cours donne 409 (`Ce livre a un emprunt en cours.`). Le contrôle et la suppression se font sous le même verrou que l'emprunt : voir [la fiche 1](formations/01-rest-verbes-et-codes.md#delete--204-ou-409).
+**La clé étrangère `book_id` est en `ON DELETE CASCADE`.** Supprimer un livre supprime ses emprunts. Le code ne le permet que si tous ses emprunts sont rendus : un livre avec un emprunt en cours donne 409 (`Ce livre a un emprunt en cours.`). Le contrôle et la suppression se font sous le même verrou que l'emprunt : voir [la fiche 1](formations/01-rest-verbes-et-codes.md#delete--204-ou-409). Si c'est la suppression qui tient le verrou, l'emprunt qui attendait ne trouve plus la ligne du livre : `lockForWriting()` rend `false`, et l'emprunt répond 422 `Livre 12 introuvable.`, au lieu de laisser la clé étrangère refuser son `INSERT` en 500.
 
 `borrower_name` et `borrower_email` sont des **données personnelles**. C'est pourquoi la lecture des emprunts demande le jeton ([la fiche 7](formations/07-jeton-d-ecriture.md#les-emprunts-se-lisent-avec-le-jeton)).
 
@@ -101,7 +101,7 @@ Doctrine Migrations la crée pour noter les migrations déjà jouées. Elle n'a 
 
 Le suffixe `_test` vient de [config/packages/doctrine.yaml](../config/packages/doctrine.yaml). Les tests ne touchent donc jamais à vos données. Chaque test d'API recharge les fixtures dans une transaction que DAMADoctrineTestBundle annule à la fin.
 
-**Trois tests de concurrence font exception** : ils écrivent pour de bon dans `app_test`, parce qu'un second processus doit voir leurs données. Ils les suppriment ensuite. Voir [la fiche 1](formations/01-rest-verbes-et-codes.md#deux-emprunts-du-dernier-exemplaire).
+**Les sept tests de concurrence font exception** : ils écrivent pour de bon dans `app_test`, parce qu'un second processus doit voir leurs données. Ils les suppriment ensuite. Voir [la fiche 1](formations/01-rest-verbes-et-codes.md#deux-emprunts-du-dernier-exemplaire).
 
 La base `app_test` est à créer une fois :
 

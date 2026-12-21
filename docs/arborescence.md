@@ -158,7 +158,8 @@ Les fichiers `.env.local`, `.env.local.php` et `.env.*.local` sont personnels : 
 | [Api/AuthorIdTransformerTest.php](../tests/Api/AuthorIdTransformerTest.php) | Le transformateur de `authorId` |
 | [Api/OutOfRangeIntegerTest.php](../tests/Api/OutOfRangeIntegerTest.php) | Les entiers au-delà de la colonne `integer` : jamais une 500 |
 | [Controller/AuthorControllerTest.php](../tests/Controller/AuthorControllerTest.php), [BookControllerTest.php](../tests/Controller/BookControllerTest.php) et [LoanControllerTest.php](../tests/Controller/LoanControllerTest.php) | Chaque route, ses succès et ses erreurs |
-| [Library/LoanServiceTest.php](../tests/Library/LoanServiceTest.php) | L'emprunt, le retour, et **les trois tests de concurrence** |
+| [Controller/ConcurrentDeletionTest.php](../tests/Controller/ConcurrentDeletionTest.php) | Un auteur supprimé pendant qu'un livre s'écrit pour lui : 409 ou 422, jamais une 500 |
+| [Library/LoanServiceTest.php](../tests/Library/LoanServiceTest.php) | L'emprunt, le retour, et **quatre tests de concurrence** |
 | [Library/ConcurrentRequest.php](../tests/Library/ConcurrentRequest.php) et [Library/concurrent-request.php](../tests/Library/concurrent-request.php) | Une requête jouée dans un second processus PHP, qui peut attendre un verrou |
 | [Entity/BookTest.php](../tests/Entity/BookTest.php) et [Entity/LoanTest.php](../tests/Entity/LoanTest.php) | Les genres en français ; l'échéance et le statut d'un emprunt |
 | [Repository/BookRepositoryTest.php](../tests/Repository/BookRepositoryTest.php) et [Repository/LoanRepositoryTest.php](../tests/Repository/LoanRepositoryTest.php) | L'index unique de l'ISBN, le comptage des emprunts |

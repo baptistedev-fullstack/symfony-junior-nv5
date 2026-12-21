@@ -9,6 +9,7 @@ use App\Dto\AuthorInput;
 use App\Entity\Author;
 use App\Repository\AuthorRepository;
 use App\Repository\BookRepository;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -25,6 +26,7 @@ final class AuthorController extends AbstractController
 {
     private const array READ = ['groups' => ['author:read']];
     private const array ITEM = ['groups' => ['author:read', 'author:item']];
+    private const string HAS_BOOKS = 'Cet auteur a encore des livres : supprimez-les d\'abord.';
 
     #[Route('', name: 'api_authors_list', methods: ['GET'])]
     public function list(
@@ -76,12 +78,18 @@ final class AuthorController extends AbstractController
         BookRepository $books,
         EntityManagerInterface $entityManager,
     ): Response {
-        // Refusé ici plutôt que par la clé étrangère : un 409 expliqué, pas une 500.
+        // Refusé ici, avec un 409 expliqué, dans le cas courant.
         if ($books->existsForAuthor($author)) {
-            throw new ConflictHttpException('Cet auteur a encore des livres : supprimez-les d\'abord.');
+            throw new ConflictHttpException(self::HAS_BOOKS);
         }
         $entityManager->remove($author);
-        $entityManager->flush();
+        try {
+            $entityManager->flush();
+        } catch (ForeignKeyConstraintViolationException $e) {
+            // Un livre écrit pour cet auteur par une requête simultanée, après le contrôle : la clé étrangère a le
+            // dernier mot. Même réponse que le contrôle, et non une 500.
+            throw new ConflictHttpException(self::HAS_BOOKS, $e);
+        }
 
         return new Response(status: Response::HTTP_NO_CONTENT);
     }

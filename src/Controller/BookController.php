@@ -10,6 +10,7 @@ use App\Dto\BookInput;
 use App\Entity\Book;
 use App\Repository\BookRepository;
 use App\Repository\LoanRepository;
+use Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bridge\Doctrine\Attribute\MapEntity;
@@ -19,6 +20,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\ObjectMapper\ObjectMapperInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
@@ -59,7 +61,7 @@ final class BookController extends AbstractController
         // Comme pour les auteurs, le constructeur reçoit l'horloge ; l'auteur vient du même transformateur que pour le PUT.
         $book = new Book($input->title, $input->isbn, $input->year, $input->genre, $input->copies, $authorId($input->authorId, $input, null), new DatePoint());
         $entityManager->persist($book);
-        $this->flush($entityManager);
+        $this->flush($entityManager, $input->authorId);
 
         return $this->json($book, Response::HTTP_CREATED, [
             'Location' => $this->generateUrl('api_books_show', ['id' => $book->getId()]),
@@ -82,7 +84,7 @@ final class BookController extends AbstractController
     ): JsonResponse {
         $this->assertIsbnIsFree($books, $input->isbn, $book);
         $mapper->map($input, $book);
-        $this->flush($entityManager);
+        $this->flush($entityManager, $input->authorId);
 
         return $this->json($book, context: self::READ);
     }
@@ -97,6 +99,8 @@ final class BookController extends AbstractController
         $entityManager->wrapInTransaction(function () use ($book, $books, $loans, $entityManager): void {
             // Même verrou que LoanService::borrow() : un emprunt qui s'écrit en ce moment est fini avant le comptage.
             // Sans lui, la suppression ne le verrait pas et l'emporterait sans bruit (ON DELETE CASCADE).
+            // Si une suppression simultanée est passée avant (lockForWriting() rend false), remove() ne supprime
+            // plus rien et la réponse reste 204 : le livre n'existe plus, comme demandé.
             $books->lockForWriting($book);
             if ($loans->hasOngoingLoans($book)) {
                 throw new ConflictHttpException('Ce livre a un emprunt en cours.');
@@ -117,14 +121,19 @@ final class BookController extends AbstractController
     }
 
     /**
-     * Deux requêtes simultanées peuvent passer le contrôle ci-dessus : la contrainte d'unicité a le dernier mot.
+     * Les contrôles d'avant ne voient pas les requêtes simultanées : la base a le dernier mot.
+     * - Deux livres du même ISBN passent tous deux assertIsbnIsFree() : l'index unique refuse le second (409).
+     * - L'auteur, trouvé par AuthorIdTransformer, est supprimé avant l'INSERT ou l'UPDATE : la clé étrangère refuse,
+     *   et la réponse est celle d'un auteur inconnu (422).
      */
-    private function flush(EntityManagerInterface $entityManager): void
+    private function flush(EntityManagerInterface $entityManager, int $authorId): void
     {
         try {
             $entityManager->flush();
         } catch (UniqueConstraintViolationException $e) {
             throw new ConflictHttpException(self::DUPLICATE_ISBN, $e);
+        } catch (ForeignKeyConstraintViolationException $e) {
+            throw new UnprocessableEntityHttpException(\sprintf('Auteur %d introuvable.', $authorId), $e);
         }
     }
 }

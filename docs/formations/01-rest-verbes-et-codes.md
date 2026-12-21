@@ -29,7 +29,8 @@ Un client qui connaît HTTP sait déjà, sans lire de documentation, qu'un `GET`
 - [src/Controller/BookController.php](../../src/Controller/BookController.php) : les mêmes routes, avec un 409 pour un ISBN déjà pris.
 - [src/Controller/LoanController.php](../../src/Controller/LoanController.php) : le retour d'un emprunt, `POST /api/loans/{id}/return`.
 - [src/Library/LoanService.php](../../src/Library/LoanService.php) : l'emprunt et le retour, sous verrou.
-- [tests/Library/LoanServiceTest.php](../../tests/Library/LoanServiceTest.php) : les trois tests de concurrence.
+- [tests/Library/LoanServiceTest.php](../../tests/Library/LoanServiceTest.php) : les quatre tests de concurrence de l'emprunt et du retour.
+- [tests/Controller/ConcurrentDeletionTest.php](../../tests/Controller/ConcurrentDeletionTest.php) : un auteur supprimé pendant qu'un livre s'écrit pour lui.
 - [docs/api.md](../api.md) : le tableau de toutes les routes.
 
 ## Comment lire ce code
@@ -93,7 +94,7 @@ Supprimer une ressource encore utilisée est refusé en **409 Conflit**, avec un
 
 | Requête | Refus | Pourquoi pas la base |
 |---|---|---|
-| Supprimer un auteur qui a des livres | `Cet auteur a encore des livres : supprimez-les d'abord.` | La clé étrangère refuserait aussi, mais en erreur 500 |
+| Supprimer un auteur qui a des livres | `Cet auteur a encore des livres : supprimez-les d'abord.` | La clé étrangère refuse aussi, mais son erreur, laissée à elle-même, devient une 500 |
 | Supprimer un livre qui a un emprunt en cours | `Ce livre a un emprunt en cours.` | La clé étrangère est en `ON DELETE CASCADE` : elle supprimerait l'emprunt sans rien dire |
 
 La suppression d'un livre se fait sous le même verrou qu'un emprunt :
@@ -109,6 +110,17 @@ $entityManager->wrapInTransaction(function () use ($book, $books, $loans, $entit
 ```
 
 Sans verrou, un emprunt écrit au même instant ne serait pas encore visible au moment du comptage : la suppression passerait, et la cascade emporterait l'emprunt. Le test `testDeletingABookWaitsForAConcurrentBorrow` le vérifie.
+
+**Le contrôle du code ne suffit pas toujours : la base garde le dernier mot.** Pour l'auteur, il n'y a pas de verrou. Le comptage des livres ne voit pas un livre qu'une requête simultanée est en train d'écrire. Chaque course a deux ordres, et chacun a sa réponse :
+
+| Course | Ce qui refuse | Réponse |
+|---|---|---|
+| `DELETE` d'un auteur pendant qu'un livre s'écrit pour lui | La clé étrangère `book.author_id`, au `flush()` de la suppression | 409 `Cet auteur a encore des livres : supprimez-les d'abord.`, comme le contrôle |
+| `POST` ou `PUT` d'un livre pendant que son auteur est supprimé | La clé étrangère `book.author_id`, au `flush()` du livre | 422 `Auteur 12 introuvable.`, comme un auteur inconnu |
+| `DELETE` d'un livre qui a pris le verrou avant un emprunt | `lockForWriting()` ne trouve plus la ligne et rend `false` | 422 `Livre 12 introuvable.`, comme un livre inconnu |
+| Emprunt qui a pris le verrou avant le `DELETE` du livre | Le comptage, après l'attente du verrou | 409 `Ce livre a un emprunt en cours.` |
+
+Les deux premières lignes suivent le même motif que l'ISBN : le contrôleur attrape l'exception de Doctrine (`ForeignKeyConstraintViolationException`) et la transforme en la réponse attendue. Sans ce `catch`, la requête finit en 500. Les tests : `ConcurrentDeletionTest`, et `testBorrowingABookConcurrentlyDeletedIs422` pour la troisième ligne.
 
 ### Le retour d'un emprunt : un `POST` sur une action
 
@@ -143,6 +155,8 @@ return $this->entityManager->wrapInTransaction(function () use ($book, $borrower
 
 `lockForWriting()` relit le livre avec `SELECT … FOR UPDATE` : PostgreSQL **verrouille la ligne** jusqu'à la fin de la transaction. La seconde requête attend à cette ligne. Quand la première a fini, la seconde compte l'emprunt de la première, et lève `NoCopyAvailable`, rendue en 409 `Aucun exemplaire disponible pour ce livre.`.
 
+`lockForWriting()` lit d'abord l'identifiant sous verrou (`SELECT id FROM book WHERE id = ? FOR UPDATE`), puis relit le livre avec `refresh()`. Pourquoi pas `refresh($book, LockMode::PESSIMISTIC_WRITE)` seul ? Si la ligne a été supprimée pendant l'attente, `refresh()` ne lève rien : il laisse l'entité telle quelle. La lecture de l'identifiant, elle, rend `false`, et `borrow()` répond 422.
+
 **La preuve est le test `testConcurrentBorrowsOfTheLastCopy`.** Il fait jouer deux participants, mais pas de la même façon, et il faut le savoir pour le lire :
 
 1. **Le premier participant est simulé en SQL**, dans la connexion du test : `holdTheBookAndInsertALoan()` ouvre une transaction, verrouille la ligne du livre (`SELECT id FROM book WHERE id = ? FOR UPDATE`) et insère un emprunt, **sans valider**. C'est ce que fait `LoanService::borrow()`, arrêté juste avant le `COMMIT`. Ce participant ne passe pas par le service : un seul processus PHP ne sait pas s'arrêter au milieu de `borrow()` pendant qu'un autre avance.
@@ -150,7 +164,7 @@ return $this->entityManager->wrapInTransaction(function () use ($book, $borrower
 3. Le test attend que ce second processus **bloque sur le verrou** : `waitsForALock()` interroge `pg_locks` jusqu'à voir une session bloquée par la sienne.
 4. Le test valide (`COMMIT`). Le second processus repart, compte l'emprunt, et répond 409. Une seule ligne est en base.
 
-Le test est **déterministe** : il ne compte pas sur la chance pour que les deux requêtes se croisent, il les fait se croiser. Si l'on retire le verrou de `borrow()`, le test échoue : le second participant ne voit pas l'emprunt en cours d'écriture, et son emprunt passe aussi. Ces trois tests écrivent pour de bon dans `app_test` (`#[SkipDatabaseRollback]`), car l'autre processus doit voir le livre, puis ils suppriment ce qu'ils ont créé.
+Le test est **déterministe** : il ne compte pas sur la chance pour que les deux requêtes se croisent, il les fait se croiser. Si l'on retire le verrou de `borrow()`, le test échoue : le second participant ne voit pas l'emprunt en cours d'écriture, et son emprunt passe aussi. Ces tests de concurrence écrivent pour de bon dans `app_test` (`#[SkipDatabaseRollback]`), car l'autre processus doit voir le livre, puis ils suppriment ce qu'ils ont créé.
 
 Le retour suit la même idée, avec un verrou sur la ligne de l'emprunt : `testConcurrentReturnsOfTheSameLoan`.
 
@@ -196,5 +210,5 @@ symfony console debug:router
 - Le verbe dit ce qu'on veut faire, le code dit ce qui s'est passé : 200, 201 avec `Location`, 204 sans corps.
 - `PUT` et `DELETE` sont idempotents : les renvoyer ne change pas l'état. `POST` ne l'est pas.
 - Une action qui n'est ni un remplacement ni une suppression devient un `POST` sur une adresse qui la nomme : `/return`.
-- Une ressource encore utilisée se refuse en 409 expliqué, avant que la base ne réponde par une 500 ou une cascade silencieuse.
+- Une ressource encore utilisée se refuse en 409 expliqué. Le contrôle du code donne le message ; la contrainte de la base reste le dernier rempart contre une requête simultanée, et son erreur s'attrape pour ne jamais finir en 500.
 - `SELECT … FOR UPDATE` fait passer deux emprunts l'un après l'autre. Le test le prouve en tenant le verrou lui-même, en SQL, pendant que l'autre participant passe par l'API dans un second processus.
