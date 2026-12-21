@@ -1,5 +1,27 @@
 
 services:
+  app:
+    # Nom fixe : tests/verifier-api.sh lance cette même image en prod, dans un conteneur jetable.
+    image: ${COMPOSE_PROJECT_NAME}-app
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-!ChangeMe!}@database:5432/${POSTGRES_DB:-app}?serverVersion=${POSTGRES_VERSION:-16}&charset=utf8"
+      # Le jeton d'écriture vient de l'environnement de la machine (« API_WRITE_TOKEN=… docker compose up -d ») ;
+      # sinon, de la valeur de .env, que Docker Compose lit aussi : vide, et toute écriture est refusée.
+      # Défini ici, il passe avant le .env.local monté dans /app : Symfony ne remplace jamais une vraie variable.
+      API_WRITE_TOKEN: ${API_WRITE_TOKEN:-}
+    depends_on:
+      database:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/vendor
+      - /app/var
+      - caddy_data:/data
+      - caddy_config:/config
+
 ###> doctrine/doctrine-bundle ###
   database:
     image: postgres:${POSTGRES_VERSION:-16}-alpine
@@ -23,3 +45,5 @@ volumes:
 ###> doctrine/doctrine-bundle ###
   database_data:
 ###< doctrine/doctrine-bundle ###
+  caddy_data:
+  caddy_config:
