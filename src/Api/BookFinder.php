@@ -7,10 +7,10 @@ use App\Repository\BookRepository;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 /**
- * Transforme un identifiant de livre du corps (bookId) en entité Book. Appelé par LoanController : aucun #[Map] ne
- * l'utilise, d'où un service simple, sans TransformCallableInterface (voir AuthorIdTransformer pour l'autre forme).
+ * Trouve le livre désigné par le bookId d'un corps, ou refuse le corps en 422. LoanController l'appelle lui-même :
+ * ce n'est pas un transformateur de l'ObjectMapper (voir AuthorIdTransformer pour cette forme).
  */
-final readonly class BookIdTransformer
+final readonly class BookFinder
 {
     public function __construct(private BookRepository $books)
     {

@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Api\BookIdTransformer;
+use App\Api\BookFinder;
 use App\Api\MapJsonPayload;
 use App\Api\Paginated;
 use App\Dto\LoanFilter;
@@ -51,7 +51,7 @@ final class LoanController extends AbstractController
     #[Route('', name: 'api_loans_create', methods: ['POST'])]
     public function create(
         #[MapJsonPayload] LoanInput $input,
-        BookIdTransformer $bookId,
+        BookFinder $books,
         ObjectMapperInterface $mapper,
         LoanService $loanService,
     ): JsonResponse {
@@ -59,7 +59,7 @@ final class LoanController extends AbstractController
         $borrower = $mapper->map($input->borrower);
         \assert($borrower instanceof Borrower);
         // Le constructeur de Loan reçoit le livre, l'emprunteur et l'heure : c'est LoanService qui l'appelle, sous verrou.
-        $loan = $loanService->borrow($bookId->find($input->bookId), $borrower);
+        $loan = $loanService->borrow($books->find($input->bookId), $borrower);
 
         return $this->json(LoanView::from($loan, new DatePoint()), Response::HTTP_CREATED, [
             'Location' => $this->generateUrl('api_loans_show', ['id' => $loan->getId()]),

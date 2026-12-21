@@ -10,6 +10,7 @@
 # du service database. Puis, par curl : 404 (ressource et route inconnues), 405, 409, 415, 422 et 401 sans jeton,
 # chacune en application/problem+json, avec le detail français attendu, sans trace ni class. Un 409 levé dans une
 # transaction ferme l'EntityManager de Doctrine : l'écriture suivante, dans le même worker, doit réussir (201).
+# « Le même worker » : les compteurs de redémarrages et de morts de FrankenPHP, et son journal, ne bougent pas.
 #
 # Chaque contrôle est affiché. Le premier écart arrête le script (code 1) avec la valeur attendue et la valeur reçue.
 # Il supprime à la fin, même après un échec, le conteneur et les auteurs « controle-api-... » qu'il a créés, avec
@@ -89,10 +90,30 @@ conteneur="$nom"
 curl --silent --retry 15 --retry-delay 2 --retry-all-errors --max-time 10 -o /dev/null "$api/api/books" \
   || echec "$api ne répond pas."
 
-# Compteur de FrankenPHP pour le worker (0 s'il n'existe pas encore), lu sur son interface d'administration.
+# admin <méthode> <chemin> -> corps de la réponse de l'interface d'administration de FrankenPHP, dans le conteneur.
+admin() {
+  docker exec "$conteneur" php -r '
+    $contexte = stream_context_create(["http" => ["method" => $argv[1]]]);
+    echo file_get_contents("http://localhost:2019".$argv[2], false, $contexte);' "$1" "$2" < /dev/null
+}
+
+# metrique <nom> -> $valeur : le compteur de FrankenPHP pour le worker, ou « absente ». FrankenPHP 1.13.5 n'écrit
+# frankenphp_worker_restarts et frankenphp_worker_crashes qu'au premier redémarrage ou à la première mort du worker.
 metrique() {
-  docker exec "$conteneur" php -r 'echo file_get_contents("http://localhost:2019/metrics");' < /dev/null \
-    | awk -v nom="$1" '$1 ~ "^"nom"[{]" { valeur = $2 } END { print valeur + 0 }'
+  valeur="$(admin GET /metrics | awk -v nom="$1" '$1 ~ "^"nom"[{]" { valeur = $2; vu = 1 } END { print vu ? valeur : "absente" }')"
+}
+
+# exiger_metrique <nom> -> $valeur, ou échec si la métrique manque : un nom changé dans une autre version de
+# FrankenPHP ne doit pas donner une comparaison « absente = absente » qui ne prouve rien.
+exiger_metrique() {
+  metrique "$1"
+  [ "$valeur" != absente ] || echec "métrique $1 absente de http://localhost:2019/metrics dans $conteneur."
+}
+
+# Lignes d'avertissement ou d'erreur de FrankenPHP dans le journal. Une mort du worker en écrit une
+# (« unexpected termination, restarting »), quel que soit le nom de la métrique qui la compte.
+alertes_frankenphp() {
+  docker logs "$conteneur" 2>&1 | grep -cE '"level":"(warn|error)".*"logger":"frankenphp"'
 }
 
 # requete <méthode> <chemin> [options de curl...] -> statut dans $statut, en-têtes et corps dans $dossier.
@@ -132,7 +153,8 @@ probleme() {
   verifier "$1 : ni trace ni class" "false false" "$(champ '[has("trace"), has("class")] | map(tostring) | join(" ")')"
 }
 
-verifier "workers FrankenPHP" 1 "$(metrique frankenphp_total_workers)"
+exiger_metrique frankenphp_total_workers
+verifier "workers FrankenPHP" 1 "$valeur"
 
 echo "== 404 =="
 requete GET /api/books/999999
@@ -158,23 +180,45 @@ echo "== 422 =="
 ecrire POST /api/loans '{"bookId":999999,"borrower":{"name":"Inès Moreau","email":"ines@example.com"}}'
 probleme "livre inconnu dans un emprunt" 422 'Données invalides' 'Livre 999999 introuvable.'
 ecrire POST /api/authors '{"name":""}'
-verifier "auteur sans nom : statut" 422 "$statut"
-verifier "auteur sans nom : Content-Type" application/problem+json "$(entete content-type)"
+probleme "auteur sans nom" 422 'Données invalides' 'name: Cette valeur ne doit pas être vide.'
 verifier "auteur sans nom : violation" "name|Cette valeur ne doit pas être vide." "$(champ '.violations[0] | [.propertyPath, .title] | join("|")')"
+
+# ISBN-13 valide : les 12 chiffres donnés, puis la clé de contrôle (poids 1 et 3 en alternance).
+isbn() {
+  somme=0
+  for i in 0 1 2 3 4 5 6 7 8 9 10 11; do
+    chiffre="${1:$i:1}"
+    if [ $((i % 2)) -eq 0 ]; then somme=$((somme + chiffre)); else somme=$((somme + 3 * chiffre)); fi
+  done
+  echo "$1$(((10 - somme % 10) % 10))"
+}
+# Comme verifier-postgresql.sh : 979, puis 8 chiffres tirés de l'heure et du numéro du processus, un ISBN neuf à chaque
+# lancement. Le 12e chiffre vaut 3 ici, 1 ou 2 là-bas : les deux scripts ne tirent jamais le même.
+base="$(printf '979%05d%03d' $(($(date +%s) % 100000)) $(($$ % 1000)))"
 
 echo "== 409, puis une écriture dans le même worker =="
 ecrire POST /api/authors "{\"name\":\"$marque\"}"
 verifier "création de l'auteur" 201 "$statut"
 auteur="$(champ .id)"
-ecrire POST /api/books "{\"title\":\"Livre $marque\",\"isbn\":\"9790000000018\",\"year\":2026,\"genre\":\"novel\",\"copies\":1,\"authorId\":$auteur}"
+ecrire POST /api/books "{\"title\":\"Livre $marque\",\"isbn\":\"$(isbn "${base}3")\",\"year\":2026,\"genre\":\"novel\",\"copies\":1,\"authorId\":$auteur}"
 verifier "création du livre à un exemplaire" 201 "$statut"
 livre="$(champ .id)"
 emprunt='{"bookId":'"$livre"',"borrower":{"name":"Inès Moreau","email":"ines@example.com"}}'
 ecrire POST /api/loans "$emprunt"
 verifier "premier emprunt" 201 "$statut"
 premier="$(champ .id)"
+# Un redémarrage voulu, avant la preuve : frankenphp_worker_restarts existe alors, et un nom changé fait échouer.
+admin POST /frankenphp/workers/restart > /dev/null || echec "le redémarrage des workers par l'interface d'administration a échoué."
+curl --silent --retry 15 --retry-delay 1 --retry-all-errors --max-time 10 -o /dev/null "$api/api/books" \
+  || echec "$api ne répond plus après le redémarrage des workers."
+exiger_metrique frankenphp_worker_restarts
+verifier "redémarrage voulu compté" 1 "$valeur"
+redemarrages="$valeur"
+# Les morts imprévues sont comptées à part ; la métrique n'existe qu'après la première. Le journal la double.
+metrique frankenphp_worker_crashes
+morts="$valeur"
+alertes="$(alertes_frankenphp)"
 # Levée dans wrapInTransaction() : Doctrine annule la transaction et ferme l'EntityManager.
-redemarrages="$(metrique frankenphp_worker_restarts)"
 ecrire POST /api/loans "$emprunt"
 probleme "dernier exemplaire déjà emprunté" 409 'Conflit' 'Aucun exemplaire disponible pour ce livre.'
 requete POST "/api/loans/$premier/return" -H "Authorization: Bearer $jeton"
@@ -182,7 +226,11 @@ verifier "retour, après le 409" 200 "$statut"
 ecrire POST /api/loans "$emprunt"
 verifier "nouvel emprunt, après le 409" 201 "$statut"
 # Un worker relancé repartirait d'un EntityManager neuf, et le contrôle ne prouverait rien.
-verifier "worker jamais relancé pendant ces trois requêtes" "$redemarrages" "$(metrique frankenphp_worker_restarts)"
+exiger_metrique frankenphp_worker_restarts
+verifier "worker jamais redémarré pendant ces trois requêtes" "$redemarrages" "$valeur"
+metrique frankenphp_worker_crashes
+verifier "worker jamais mort pendant ces trois requêtes (frankenphp_worker_crashes)" "$morts" "$valeur"
+verifier "aucun avertissement de FrankenPHP pendant ces trois requêtes" "$alertes" "$(alertes_frankenphp)"
 requete DELETE "/api/authors/$auteur" -H "Authorization: Bearer $jeton"
 probleme "auteur qui a encore des livres" 409 'Conflit' "Cet auteur a encore des livres : supprimez-les d'abord."
 

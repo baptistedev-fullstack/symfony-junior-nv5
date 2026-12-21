@@ -1,7 +1,7 @@
 
 services:
   app:
-    # Nom fixe : tests/verifier-api.sh lance cette même image en prod, dans un conteneur jetable.
+    # Le nom de l'image construite. tests/verifier-api.sh ne le recopie pas : il le lit sur le conteneur app (docker inspect).
     image: ${COMPOSE_PROJECT_NAME}-app
     build: .
     ports:
