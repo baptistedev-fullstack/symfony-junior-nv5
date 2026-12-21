@@ -36,7 +36,7 @@ Puis quatre documents de référence, à lire une fois et à rouvrir au besoin :
 
 - [L'API](../api.md) : toutes les routes, un exemple `curl` par ressource, et le contrat dans une visionneuse.
 - [La base de données](../base-de-donnees.md) : les auteurs, les livres, les emprunts, et le verrou d'un emprunt.
-- [Docker](../docker.md) : FrankenPHP en mode worker, le jeton, et l'image de production.
+- [Docker](../docker.md) : FrankenPHP en mode worker, le jeton, et le contrôle en production.
 - [CI/CD](../ci-cd.md) : ce que GitHub vérifie à chaque changement, et les deux scripts qui essaient le vrai serveur.
 
 Deux autres servent de carte : [l'arborescence](../arborescence.md) et [les versions](../versions.md).

@@ -59,10 +59,12 @@ L'écouteur d'erreurs de Symfony (`ErrorListener`) la remplace par une `HttpExce
 
 Sans rien faire, le corps dépend de `kernel.debug`, qui vaut vrai en développement **et en test**, faux en production. Pour `throw new NotFoundHttpException('Livre introuvable.')` :
 
-| Environnement | Corps rendu par Symfony, sans le décorateur (Symfony écrit `https:\/\/` : les barres obliques sont désescapées ici pour la lecture) |
+| Environnement | Corps rendu par Symfony, sans le décorateur |
 |---|---|
 | Développement et test | `{"type":"https://tools.ietf.org/html/rfc2616#section-10","title":"An error occurred","status":404,"detail":"Livre introuvable.","class":"Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException","trace":[…]}` |
 | Production | `{"type":"https://tools.ietf.org/html/rfc2616#section-10","title":"An error occurred","status":404,"detail":"Not Found"}` |
+
+Les barres obliques sont écrites ici en clair pour la lecture : dans les octets reçus, Symfony les échappe (`https:\/\/tools.ietf.org…`).
 
 En production, `detail` devient le texte du code HTTP (`Not Found`), et le message français est perdu. En développement et en test, le corps contient la classe et la pile d'appels. **Les tests verraient le message français et passeraient, alors que la production rendrait autre chose.** C'est le piège principal de ce niveau.
 
@@ -165,13 +167,12 @@ Le même script vérifie aussi qu'après un 409 levé dans une transaction, l'é
 
    Le conteneur tourne en développement : le corps contient `class` et `trace`, et `title` vaut `An error occurred`. Lancez ensuite `symfony php bin/phpunit tests/Api/ErrorCatalogTest.php` : 32 cas sur 47 échouent, d'abord sur le `type`, par exemple `https://tools.ietf.org/html/rfc2616#section-10` au lieu de `about:blank`. Remettez le fichier en place : `git checkout src/Api/ProblemNormalizer.php`.
 
-   Ne vous contentez pas de mettre `#[AsDecorator(…)]` en commentaire : `#[AutowireDecorated]` n'aurait plus rien à injecter, le constructeur recevrait `null`, et chaque erreur deviendrait une `TypeError`, puis une 500.
+   Ne vous contentez pas de mettre `#[AsDecorator(…)]` en commentaire. La classe resterait un service, enregistré comme normaliseur du Serializer, mais `#[AutowireDecorated]` n'aurait plus rien à injecter : le constructeur recevrait `null`, et le Serializer ne se construirait plus (`TypeError` : `null given`). Ce ne sont pas seulement les erreurs qui échouent : toute réponse JSON, succès compris, devient une 500. `GET /api/books` échoue comme `GET /api/books/999999`, et le rendu de l'erreur échoue à son tour, puisqu'il passe par le même Serializer.
 4. Lancez la preuve en production (l'API doit tourner dans Docker) :
 
    ```bash
    API_WRITE_TOKEN=mon-jeton-de-dev bash tests/verifier-api.sh
    ```
-
 
 ## Commandes officielles utilisées
 
