@@ -23,7 +23,7 @@ Les écritures (`POST`, `PUT`, `DELETE`) et la lecture des emprunts demandent l'
 openssl rand -hex 32
 ```
 
-Seuls les tests ont un jeton écrit dans le dépôt, `jeton-de-test`, dans [.env.test](.env.test). Il ne sert qu'à PHPUnit. Les raisons, et ce que ce jeton ne protège pas, sont dans [la fiche 7](docs/formations/07-jeton-d-ecriture.md).
+Seuls les tests ont un jeton écrit dans le dépôt, `jeton-de-test`, dans [.env.test](.env.test) et [phpunit.dist.xml](phpunit.dist.xml). Il ne sert qu'à PHPUnit. Les raisons, et ce que ce jeton ne protège pas, sont dans [la fiche 7](docs/formations/07-jeton-d-ecriture.md).
 
 ## Démarrage avec Docker
 
@@ -58,7 +58,7 @@ docker compose exec app php bin/console doctrine:migrations:migrate --env=test
 docker compose exec app php bin/phpunit
 ```
 
-Dans le conteneur, les tests prennent le jeton du conteneur, et non `jeton-de-test` : une vraie variable d'environnement passe avant les fichiers `.env`. **Un conteneur démarré sans jeton fait échouer les tests**, avec le message « API_WRITE_TOKEN doit être défini dans .env.test. ». Redémarrez-le avec un jeton.
+Les tests utilisent toujours `jeton-de-test`, quel que soit le jeton du conteneur, même vide : [phpunit.dist.xml](phpunit.dist.xml) l'impose. Sans cela, la variable du conteneur passerait avant [.env.test](.env.test), car une vraie variable d'environnement passe avant les fichiers `.env`.
 
 Pour tout arrêter :
 

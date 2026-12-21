@@ -38,7 +38,7 @@ Il n'y a pas de dossier `templates/` ni `assets/` : l'API ne sert aucune page HT
 | [.gitignore](../.gitignore) | Ce que Git ne suit pas. La règle des clés de déchiffrement reste en dernière ligne | Recette, puis complété |
 | [.editorconfig](../.editorconfig) | Le format des fichiers pour les éditeurs | Recette |
 | [.symfony.local.yaml](../.symfony.local.yaml) | Les réglages du serveur local de la Symfony CLI | Recette |
-| [phpunit.dist.xml](../phpunit.dist.xml) | La configuration de PHPUnit : échec sur toute dépréciation, et l'extension qui annule les écritures | Recette, puis complété |
+| [phpunit.dist.xml](../phpunit.dist.xml) | La configuration de PHPUnit : échec sur toute dépréciation, l'extension qui annule les écritures, et `jeton-de-test` imposé | Recette, puis complété |
 | [phpstan.dist.neon](../phpstan.dist.neon) | La configuration de PHPStan, au niveau 8 | Repris |
 | [.php-cs-fixer.dist.php](../.php-cs-fixer.dist.php) | Les règles de mise en forme | Recette |
 

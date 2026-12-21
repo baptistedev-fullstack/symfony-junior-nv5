@@ -126,7 +126,7 @@ Dans un test, `loginUser()` authentifie le client sans passer par le jeton. Jusq
 | [.env](../../.env), commité | Vide : toute écriture est refusée | Personne |
 | Docker | `API_WRITE_TOKEN=… docker compose up -d`, voir [docker.md](../docker.md#le-jeton-décriture) | Vous, au démarrage |
 | Symfony CLI | `.env.local`, ignoré par Git | Vous |
-| Tests | `jeton-de-test`, dans [.env.test](../../.env.test) | Le dépôt : il ne protège rien |
+| Tests | `jeton-de-test`, dans [.env.test](../../.env.test), et imposé par [phpunit.dist.xml](../../phpunit.dist.xml) même si la machine a une autre valeur | Le dépôt : il ne protège rien |
 | CI | `jeton-de-la-ci`, dans [ci.yml](../../.github/workflows/ci.yml) | Le dépôt : la machine est jetable |
 
 **Aucun vrai jeton n'est commité.** Un secret écrit dans `.env` serait public dès que le dépôt l'est, et le resterait dans l'historique de Git même après sa suppression.

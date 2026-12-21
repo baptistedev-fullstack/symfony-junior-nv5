@@ -73,7 +73,7 @@ Trois conséquences :
 
 - **Le jeton est fixé à la création du conteneur.** Changer la variable du terminal ne change rien au conteneur qui tourne. Mais un `docker compose up` lancé avec une autre valeur, ou sans valeur, **recrée** le conteneur avec cette nouvelle valeur. Pour savoir lequel est actif : `docker compose exec app printenv API_WRITE_TOKEN`.
 - **Un `.env.local` ne sert à rien dans Docker.** Le dossier du projet est monté dans `/app`, donc un éventuel `.env.local` y est visible. Mais une vraie variable d'environnement passe toujours avant les fichiers `.env` : celle de `compose.yaml`, même vide, l'emporte. `.env.local` sert à la Symfony CLI, voir [le README](../README.md#démarrage-avec-la-symfony-cli).
-- **Les tests dans le conteneur prennent le jeton du conteneur**, et non `jeton-de-test` de [.env.test](../.env.test), pour la même raison. Un conteneur démarré sans jeton fait échouer une grande partie des tests (« API_WRITE_TOKEN doit être défini dans .env.test. »).
+- **Les tests dans le conteneur gardent `jeton-de-test`.** La variable du conteneur existe toujours, vide ou non, et passerait avant [.env.test](../.env.test) : une vraie variable d'environnement passe avant les fichiers `.env`. [phpunit.dist.xml](../phpunit.dist.xml) impose donc le jeton des tests avec `force="true"`, dans `<env>` pour l'application et dans `<server>` pour les tests qui l'envoient. Les tests passent dans un conteneur démarré sans jeton comme avec un jeton.
 
 ## L'image
 
@@ -200,7 +200,6 @@ Le contrôle en production de `verifier-api.sh` ne fait pas de cette image une i
 |---|---|---|
 | `port is already allocated` | Le port 8080 (ou 8081 pour `verifier-api.sh`) est déjà pris | Arrêter l'autre programme |
 | Toutes les écritures répondent 401 `Jeton d'accès invalide.` | Le conteneur a été recréé sans jeton, ou avec un autre | `docker compose exec app printenv API_WRITE_TOKEN`, puis `API_WRITE_TOKEN=… docker compose up -d` |
-| Les tests du conteneur échouent avec « API_WRITE_TOKEN doit être défini » | Le conteneur tourne sans jeton | Le redémarrer avec un jeton |
 | `verifier-api.sh` : « le service app ne tourne pas » | Le script lance l'image du service `app` | `docker compose up -d --wait` d'abord |
 | `database "app_test" does not exist` pendant les tests | La base de test n'est pas créée | Les deux commandes de [base-de-donnees.md](base-de-donnees.md#deux-bases-dans-le-même-postgresql) |
 | `Connection refused` sur le port 65432 | `php bin/console` lancé sur votre machine | `symfony console`, ou la commande dans le conteneur |

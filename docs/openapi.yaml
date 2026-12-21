@@ -10,7 +10,10 @@ info:
     name: MIT
     identifier: MIT
 servers:
-  - url: http://localhost:8000
+  - url: http://localhost:8080
+    description: Docker (README, « Démarrage avec Docker »)
+  - url: https://127.0.0.1:8000
+    description: Symfony CLI (README, « Démarrage avec la Symfony CLI »)
 
 tags:
   - name: Auteurs

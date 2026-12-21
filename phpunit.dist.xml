@@ -15,6 +15,11 @@
         <ini name="error_reporting" value="-1" />
         <server name="APP_ENV" value="test" force="true" />
         <server name="SHELL_VERBOSITY" value="-1" />
+        <!-- Le jeton des tests, quel que soit l'environnement de la machine : dans le conteneur, API_WRITE_TOKEN
+             existe toujours (vide si on l'a démarré sans jeton) et passerait avant .env.test.
+             env le donne à l'application (getenv() et $_ENV), server aux tests qui l'envoient ($_SERVER) : il faut les deux. -->
+        <env name="API_WRITE_TOKEN" value="jeton-de-test" force="true" />
+        <server name="API_WRITE_TOKEN" value="jeton-de-test" force="true" />
     </php>
 
     <testsuites>

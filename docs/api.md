@@ -167,6 +167,6 @@ Trois façons de l'ouvrir :
    Puis ouvrez <http://localhost:8090>. `Ctrl+C` arrête la visionneuse. Le dossier `docs/` est monté en lecture seule. L'image est [swaggerapi/swagger-ui](https://hub.docker.com/r/swaggerapi/swagger-ui).
 3. **Dans [Swagger Editor](https://editor.swagger.io/)**, en ligne : collez le contenu du fichier. Le contrat est public, il n'y a rien à cacher, mais n'y collez jamais un jeton.
 
-Le bouton « Try it out » des visionneuses envoie la requête depuis le navigateur, vers l'adresse du champ `servers` du contrat (`http://localhost:8000`). La visionneuse n'est pas à la même adresse que l'API, et l'API ne gère pas CORS : le navigateur bloque la réponse. Pour essayer une route, utilisez `curl`. C'est l'une des [limites](../README.md#limites-connues) du niveau.
+Le bouton « Try it out » des visionneuses envoie la requête depuis le navigateur, vers une adresse du champ `servers` du contrat : `http://localhost:8080` (Docker) ou `https://127.0.0.1:8000` (Symfony CLI), les deux adresses du README. La visionneuse n'est pas à la même adresse que l'API, et l'API ne gère pas CORS : le navigateur bloque la réponse. Pour essayer une route, utilisez `curl`. C'est l'une des [limites](../README.md#limites-connues) du niveau.
 
 Pourquoi ce contrat est écrit à la main, et comment les tests le vérifient : [la fiche 8](formations/08-contrat-openapi.md).
