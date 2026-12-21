@@ -136,6 +136,14 @@ final class AuthorControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/authors', 'post');
     }
 
+    public function testNameOfSpacesOnlyIs422(): void
+    {
+        $this->request('POST', '/api/authors', ['name' => "  \t "], auth: true);
+
+        $this->assertProblem(422);
+        $this->assertSame(['name' => 'Cette valeur ne doit pas être vide.'], $this->violations());
+    }
+
     public function testShowIncludesBookSummaries(): void
     {
         $id = $this->authorId('Annie Ernaux');

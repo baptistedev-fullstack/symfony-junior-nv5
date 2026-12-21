@@ -80,6 +80,17 @@ final class LoanControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/loans', 'post');
     }
 
+    public function testBorrowerNameOfSpacesOnlyIs422(): void
+    {
+        $this->request('POST', '/api/loans', [
+            'bookId' => $this->bookId('Les Dépossédés'),
+            'borrower' => ['name' => '   '] + self::BORROWER,
+        ], auth: true);
+
+        $this->assertProblem(422);
+        $this->assertSame(['borrower.name' => 'Cette valeur ne doit pas être vide.'], $this->violations());
+    }
+
     public function testUnknownFieldsAre422AtEveryLevel(): void
     {
         $this->request('POST', '/api/loans', [

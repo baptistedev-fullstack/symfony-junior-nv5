@@ -20,7 +20,8 @@ final class BookInput
     public const int MIN_YEAR = 1450;
 
     public function __construct(
-        #[Assert\NotBlank]
+        // trim : un texte fait seulement d'espaces compte comme vide (la valeur enregistrée, elle, n'est pas rognée).
+        #[Assert\NotBlank(normalizer: 'trim')]
         #[Assert\Length(max: 200)]
         public string $title,
         // 13 chiffres, sans tiret : Isbn accepte les tirets, le Regex les refuse d'abord.

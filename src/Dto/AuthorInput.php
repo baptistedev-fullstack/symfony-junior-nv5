@@ -17,7 +17,8 @@ final class AuthorInput
     public const int MIN_BIRTH_YEAR = -3000;
 
     public function __construct(
-        #[Assert\NotBlank]
+        // trim : un texte fait seulement d'espaces compte comme vide (la valeur enregistrée, elle, n'est pas rognée).
+        #[Assert\NotBlank(normalizer: 'trim')]
         #[Assert\Length(max: 120)]
         public string $name,
         public ?int $birthYear = null,

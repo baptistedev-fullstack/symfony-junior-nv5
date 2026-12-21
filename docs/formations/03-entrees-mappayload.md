@@ -31,7 +31,7 @@ Le DTO n'est pas l'entité. L'entité décrit ce qu'on garde en base ; le DTO d�
 final class AuthorInput
 {
     public function __construct(
-        #[Assert\NotBlank]
+        #[Assert\NotBlank(normalizer: 'trim')]
         #[Assert\Length(max: 120)]
         public string $name,
         public ?int $birthYear = null,
@@ -40,6 +40,8 @@ final class AuthorInput
 ```
 
 Les propriétés sont déclarées dans le constructeur, avec leur type. `string $name` sans valeur par défaut est **obligatoire** ; `?int $birthYear = null` est facultatif. Le type est le premier contrôle : `"name": 42` est refusé avant toute contrainte. `#[Map]` sert à l'ObjectMapper, voir [la fiche 4](04-object-mapper.md).
+
+`NotBlank` seul accepte `"   "` : une chaîne d'espaces n'est pas vide. `normalizer: 'trim'` passe la valeur à `trim()` avant le contrôle, et `"   "` est refusé comme `""`. La valeur enregistrée, elle, reste telle qu'elle a été envoyée : `"  Colette "` garde ses espaces.
 
 Une borne qui dépend de l'heure ne s'écrit pas dans un attribut : `AuthorInput::validateBirthYear()` est un `#[Assert\Callback]`, qui lit l'année courante dans l'horloge.
 

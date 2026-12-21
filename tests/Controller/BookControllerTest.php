@@ -149,6 +149,14 @@ final class BookControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/books', 'post');
     }
 
+    public function testTitleOfSpacesOnlyIs422(): void
+    {
+        $this->request('POST', '/api/books', ['title' => '   '] + $this->newBook(), auth: true);
+
+        $this->assertProblem(422);
+        $this->assertSame(['title' => 'Cette valeur ne doit pas être vide.'], $this->violations());
+    }
+
     public function testIsbnWithHyphensIs422(): void
     {
         $this->request('POST', '/api/books', ['isbn' => '978-0-00-000001-9'] + $this->newBook(), auth: true);

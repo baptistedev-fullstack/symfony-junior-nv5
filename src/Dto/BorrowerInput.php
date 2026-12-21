@@ -14,7 +14,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 final class BorrowerInput
 {
     public function __construct(
-        #[Assert\NotBlank]
+        // trim : un texte fait seulement d'espaces compte comme vide (la valeur enregistrée, elle, n'est pas rognée).
+        #[Assert\NotBlank(normalizer: 'trim')]
         #[Assert\Length(max: 120)]
         public string $name,
         #[Assert\NotBlank]

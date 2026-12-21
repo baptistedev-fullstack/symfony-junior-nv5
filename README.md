@@ -174,7 +174,7 @@ Elles sont assumées à ce niveau.
 
 - **Une erreur de type masque les autres erreurs du même corps.** `"year": "deux mille"` est refusé avant que la validation ne tourne : un titre vide, dans le même corps, n'est signalé qu'à l'envoi suivant. Voir [la fiche 3](docs/formations/03-entrees-mappayload.md#une-erreur-de-type-arrête-tout).
 - **L'ISBN est contrôlé avant l'auteur.** Un livre qui a à la fois un ISBN déjà pris et un auteur inconnu reçoit 409 (ISBN), et non 422 (auteur).
-- **Un titre ou un nom fait d'espaces est accepté** : `NotBlank` ne retire pas les espaces avant de contrôler.
+- **Les espaces autour d'un titre ou d'un nom sont gardés** : `"  Colette "` est enregistré tel quel. Un texte fait seulement d'espaces, lui, est refusé (`NotBlank(normalizer: 'trim')`).
 
 **L'API :**
 
