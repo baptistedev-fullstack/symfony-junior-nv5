@@ -79,10 +79,10 @@ Un client en France affiche `11:00` en hiver ; c'est à lui de convertir, pas à
 ### Les accents échappés
 
 ```json
-{"title":"Les Dépossédés"}
+{"title":"Les D\u00e9poss\u00e9d\u00e9s"}
 ```
 
-Par défaut, `JsonResponse` écrit les caractères non ASCII sous la forme `é`. C'est du JSON valide : une fois décodé, c'est bien `Dépossédés`. C'est pourquoi les tests décodent le JSON et comparent des tableaux, au lieu de comparer du texte.
+Par défaut, `JsonResponse` écrit les caractères non ASCII sous la forme `\u00e9` (ici pour `é`). C'est du JSON valide : une fois décodé, c'est bien `Dépossédés`. C'est pourquoi les tests décodent le JSON et comparent des tableaux, au lieu de comparer du texte.
 
 ### `LoanView` : l'autre façon de faire
 

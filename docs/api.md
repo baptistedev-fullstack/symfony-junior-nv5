@@ -59,7 +59,7 @@ Les exemples supposent l'API démarrée avec Docker, sur <http://localhost:8080>
 export JETON='le-jeton-passé-à-docker-compose'
 ```
 
-Les identifiants changent à chaque chargement des fixtures : lisez-les dans la liste avant de les utiliser. Les réponses sont en JSON compact, avec les accents échappés (`é` pour `é`). `jq` les rend lisibles : ajoutez `| jq` à la fin d'une commande.
+Les identifiants changent à chaque chargement des fixtures : lisez-les dans la liste avant de les utiliser. Les réponses sont en JSON compact, avec les accents échappés : `\u00e9` pour `é`. `jq` les rend lisibles : ajoutez `| jq` à la fin d'une commande. Dans les sorties ci-dessous, les accents sont écrits en clair pour la lecture.
 
 ### Les auteurs
 

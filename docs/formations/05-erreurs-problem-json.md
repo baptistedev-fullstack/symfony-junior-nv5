@@ -59,7 +59,7 @@ L'écouteur d'erreurs de Symfony (`ErrorListener`) la remplace par une `HttpExce
 
 Sans rien faire, le corps dépend de `kernel.debug`, qui vaut vrai en développement **et en test**, faux en production. Pour `throw new NotFoundHttpException('Livre introuvable.')` :
 
-| Environnement | Corps rendu par Symfony, sans le décorateur |
+| Environnement | Corps rendu par Symfony, sans le décorateur (Symfony écrit `https:\/\/` : les barres obliques sont désescapées ici pour la lecture) |
 |---|---|
 | Développement et test | `{"type":"https://tools.ietf.org/html/rfc2616#section-10","title":"An error occurred","status":404,"detail":"Livre introuvable.","class":"Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException","trace":[…]}` |
 | Production | `{"type":"https://tools.ietf.org/html/rfc2616#section-10","title":"An error occurred","status":404,"detail":"Not Found"}` |
@@ -153,7 +153,19 @@ Le même script vérifie aussi qu'après un 409 levé dans une transaction, l'é
    ```
 
 2. Essayez `DELETE /api/books` et lisez l'en-tête `Allow`.
-3. Dans `ProblemNormalizer.php`, mettez en commentaire la ligne `#[AsDecorator(…)]`, puis lancez `symfony php bin/phpunit tests/Api/ErrorCatalogTest.php` : les corps contiennent `class` et `trace`, et les titres sont en anglais. Remettez le fichier en place.
+3. Retirez le décorateur, pour voir le corps natif de Symfony. Dans `ProblemNormalizer.php`, ajoutez `use Symfony\Component\DependencyInjection\Attribute\Exclude;` aux `use`, et `#[Exclude]` juste au-dessus de `#[AsDecorator(…)]`. `#[Exclude]` retire la classe des services : le décorateur n'existe plus, et Symfony garde son normaliseur d'origine.
+
+   ```bash
+   curl -s http://localhost:8080/api/books/999999 | jq -c 'keys'
+   ```
+
+   ```text
+   ["class","detail","status","title","trace","type"]
+   ```
+
+   Le conteneur tourne en développement : le corps contient `class` et `trace`, et `title` vaut `An error occurred`. Lancez ensuite `symfony php bin/phpunit tests/Api/ErrorCatalogTest.php` : 32 cas sur 47 échouent, d'abord sur le `type`, par exemple `https://tools.ietf.org/html/rfc2616#section-10` au lieu de `about:blank`. Remettez le fichier en place : `git checkout src/Api/ProblemNormalizer.php`.
+
+   Ne vous contentez pas de mettre `#[AsDecorator(…)]` en commentaire : `#[AutowireDecorated]` n'aurait plus rien à injecter, le constructeur recevrait `null`, et chaque erreur deviendrait une `TypeError`, puis une 500.
 4. Lancez la preuve en production (l'API doit tourner dans Docker) :
 
    ```bash
