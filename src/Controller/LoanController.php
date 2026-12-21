@@ -59,7 +59,7 @@ final class LoanController extends AbstractController
         $borrower = $mapper->map($input->borrower);
         \assert($borrower instanceof Borrower);
         // Le constructeur de Loan reçoit le livre, l'emprunteur et l'heure : c'est LoanService qui l'appelle, sous verrou.
-        $loan = $loanService->borrow($bookId($input->bookId, $input, null), $borrower);
+        $loan = $loanService->borrow($bookId->find($input->bookId), $borrower);
 
         return $this->json(LoanView::from($loan, new DatePoint()), Response::HTTP_CREATED, [
             'Location' => $this->generateUrl('api_loans_show', ['id' => $loan->getId()]),

@@ -431,6 +431,9 @@ components:
       name: id
       in: path
       required: true
+      description: >-
+        Identifiant entier, écrit sans zéro en tête : /api/books/012 donne 404, comme un identifiant inconnu
+        ou au-delà de 2147483647.
       schema:
         type: integer
         minimum: 0
@@ -724,7 +727,8 @@ components:
           maximum: 20
         authorId:
           type: integer
-          description: Identifiant d'un auteur existant (422 sinon)
+          description: >-
+            Identifiant d'un auteur existant. Inconnu, ou hors de la plage des entiers 32 bits : 422 « Auteur {id} introuvable. »
     AuthorSummary:
       type: object
       additionalProperties: false
@@ -800,7 +804,8 @@ components:
       properties:
         bookId:
           type: integer
-          description: Identifiant d'un livre existant (422 sinon)
+          description: >-
+            Identifiant d'un livre existant. Inconnu, ou hors de la plage des entiers 32 bits : 422 « Livre {id} introuvable. »
         borrower:
           $ref: '#/components/schemas/BorrowerInput'
     Loan:

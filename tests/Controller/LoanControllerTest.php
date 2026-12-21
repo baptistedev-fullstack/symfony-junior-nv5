@@ -80,6 +80,23 @@ final class LoanControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/loans', 'post');
     }
 
+    public function testUnknownFieldsAre422AtEveryLevel(): void
+    {
+        $this->request('POST', '/api/loans', [
+            'bookId' => $this->bookId('Les Dépossédés'),
+            'borrower' => self::BORROWER + ['phone' => '0600000000'],
+            'note' => 'à rendre vite',
+        ], auth: true);
+
+        $this->assertProblem(422);
+        $this->assertSame([
+            'borrower.phone' => 'Ce champ n\'était pas attendu.',
+            'note' => 'Ce champ n\'était pas attendu.',
+        ], $this->violations());
+        $this->assertMatchesContract('/api/loans', 'post');
+        $this->assertCount(3, $this->entityManager()->getRepository(Loan::class)->findAll());
+    }
+
     public function testUnknownBookIs422(): void
     {
         $this->request('POST', '/api/loans', ['bookId' => 999999, 'borrower' => self::BORROWER], auth: true);

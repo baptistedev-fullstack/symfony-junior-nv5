@@ -27,6 +27,8 @@ final class LoanServiceTest extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
+        // Une exécution interrompue (Ctrl-C) pendant un test de concurrence a pu laisser ses données : on repart propre.
+        $this->removeRaceData();
         self::mockTime('2026-12-02 10:00:00 UTC');
         $this->service = static::getContainer()->get(LoanService::class);
     }
@@ -39,11 +41,20 @@ final class LoanServiceTest extends KernelTestCase
             while ($connection->isTransactionActive()) {
                 $connection->rollBack();
             }
-            // Les emprunts du livre partent avec lui (ON DELETE CASCADE) ; l'auteur, même si le livre a déjà disparu.
-            $connection->executeStatement('DELETE FROM book WHERE isbn = ?', [self::RACE_ISBN]);
-            $connection->executeStatement('DELETE FROM author WHERE name = ?', [self::RACE_AUTHOR]);
+            $this->removeRaceData();
         }
         parent::tearDown();
+    }
+
+    /**
+     * Les emprunts du livre partent avec lui (ON DELETE CASCADE) ; l'auteur, même si le livre a déjà disparu.
+     * Sous DAMA, la suppression a lieu dans la transaction du test, et n'efface donc rien pour de bon.
+     */
+    private function removeRaceData(): void
+    {
+        $connection = $this->connection();
+        $connection->executeStatement('DELETE FROM book WHERE isbn = ?', [self::RACE_ISBN]);
+        $connection->executeStatement('DELETE FROM author WHERE name = ?', [self::RACE_AUTHOR]);
     }
 
     private function borrower(): Borrower

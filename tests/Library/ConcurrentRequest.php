@@ -38,12 +38,15 @@ final class ConcurrentRequest
     }
 
     /**
-     * Vrai dès que PostgreSQL montre une demande de verrou en attente, tant que le processus tourne (10 s au plus).
+     * Vrai dès qu'une session attend un verrou tenu par $connection, tant que le processus tourne (10 s au plus).
+     * pg_blocking_pids() ne garde que les sessions bloquées par celle du test : une attente de verrou ailleurs dans
+     * l'instance (autre base, autre job) ne compte pas. pg_locks, et non pg_stat_activity : celle-ci est figée
+     * pour toute la transaction du test, qui ne verrait jamais le processus arriver.
      */
     public function waitsForALock(Connection $connection): bool
     {
         for ($i = 0; $i < 200 && proc_get_status($this->process)['running']; ++$i) {
-            if ((int) $connection->fetchOne('SELECT COUNT(*) FROM pg_locks WHERE NOT granted') > 0) {
+            if ((int) $connection->fetchOne('SELECT COUNT(*) FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))') > 0) {
                 return true;
             }
             usleep(50_000);

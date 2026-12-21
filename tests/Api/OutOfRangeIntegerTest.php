@@ -2,6 +2,7 @@
 
 namespace App\Tests\Api;
 
+use App\Entity\Book;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -82,6 +83,25 @@ final class OutOfRangeIntegerTest extends ApiTestCase
 
         $this->assertProblem(422, 'Auteur 2147483648 introuvable.');
         $this->assertMatchesContract('/api/books', 'post');
+    }
+
+    public function testAuthorIdBeyondTheColumnInAReplaceIs422(): void
+    {
+        // Le PUT passe par le #[Map(transform: AuthorIdTransformer::class)] de BookInput, pas par un appel du contrôleur.
+        $book = $this->entityManager()->getRepository(Book::class)->findOneBy(['title' => 'La Place']);
+        self::assertNotNull($book);
+
+        $this->request('PUT', '/api/books/'.$book->getId(), [
+            'title' => 'Vers de poche',
+            'isbn' => '9780000000019',
+            'year' => 1999,
+            'genre' => 'poetry',
+            'copies' => 3,
+            'authorId' => (int) self::TOO_BIG,
+        ], auth: true);
+
+        $this->assertProblem(422, 'Auteur 2147483648 introuvable.');
+        $this->assertMatchesContract('/api/books/{id}', 'put');
     }
 
     public function testLoanBookIdBeyondTheColumnIs422(): void

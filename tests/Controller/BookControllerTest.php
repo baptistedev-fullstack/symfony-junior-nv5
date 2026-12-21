@@ -223,6 +223,17 @@ final class BookControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/books/{id}', 'get');
     }
 
+    public function testIdWithLeadingZeroIs404(): void
+    {
+        // Seule la forme canonique d'un identifiant est acceptée : /api/books/012 ne désigne pas le livre 12.
+        $id = $this->bookId('La Place');
+
+        $this->request('GET', '/api/books/0'.$id);
+
+        $this->assertProblem(404, 'Livre introuvable.');
+        $this->assertMatchesContract('/api/books/{id}', 'get');
+    }
+
     public function testReplaceUpdatesTheSameBook(): void
     {
         $id = $this->bookId('La Place');

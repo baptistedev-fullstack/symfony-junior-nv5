@@ -2,31 +2,24 @@
 
 namespace App\Api;
 
-use App\Dto\LoanInput;
 use App\Entity\Book;
-use App\Entity\Loan;
 use App\Repository\BookRepository;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Component\ObjectMapper\TransformCallableInterface;
 
 /**
- * Transforme un identifiant de livre du corps (bookId) en entité Book. Appelé par LoanController ; il implémente
- * TransformCallableInterface comme AuthorIdTransformer, pour rester utilisable dans un #[Map(transform: …)].
- *
- * @implements TransformCallableInterface<LoanInput, Loan>
+ * Transforme un identifiant de livre du corps (bookId) en entité Book. Appelé par LoanController : aucun #[Map] ne
+ * l'utilise, d'où un service simple, sans TransformCallableInterface (voir AuthorIdTransformer pour l'autre forme).
  */
-final readonly class BookIdTransformer implements TransformCallableInterface
+final readonly class BookIdTransformer
 {
     public function __construct(private BookRepository $books)
     {
     }
 
-    public function __invoke(mixed $value, object $source, ?object $target): Book
+    public function find(int $id): Book
     {
-        \assert(\is_int($value));
-
         // Le dépôt rend null pour un identifiant hors de la colonne integer : 422, pas 500.
-        return $this->books->find($value)
-            ?? throw new UnprocessableEntityHttpException(\sprintf('Livre %d introuvable.', $value));
+        return $this->books->find($id)
+            ?? throw new UnprocessableEntityHttpException(\sprintf('Livre %d introuvable.', $id));
     }
 }
