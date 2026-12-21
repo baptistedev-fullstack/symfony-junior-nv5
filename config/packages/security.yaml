@@ -18,6 +18,8 @@ security:
                 token_handler: App\Security\StaticTokenHandler
                 failure_handler: App\Security\ProblemAuthenticationResponder
 
-    # Lecture publique ; écriture réservée au porteur du jeton.
+    # Lecture publique ; écriture réservée au porteur du jeton. La première règle qui correspond s'applique.
     access_control:
+        # Les emprunts contiennent le nom et l'email des emprunteurs : leur lecture aussi exige le jeton.
+        - { path: ^/api/loans(/|$), roles: ROLE_WRITER }
         - { path: ^/api(/|$), methods: [POST, PUT, DELETE], roles: ROLE_WRITER }

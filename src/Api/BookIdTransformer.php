@@ -10,7 +10,8 @@ use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\ObjectMapper\TransformCallableInterface;
 
 /**
- * Transforme un identifiant de livre du corps (bookId) en entité Book pour la relation `book` de l'emprunt.
+ * Transforme un identifiant de livre du corps (bookId) en entité Book. Appelé par LoanController ; il implémente
+ * TransformCallableInterface comme AuthorIdTransformer, pour rester utilisable dans un #[Map(transform: …)].
  *
  * @implements TransformCallableInterface<LoanInput, Loan>
  */

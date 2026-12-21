@@ -38,7 +38,8 @@ final class OutOfRangeIntegerTest extends ApiTestCase
     {
         $body = 'PUT' === $method ? ['name' => 'Colette'] : null;
 
-        $this->request($method, $path, $body, auth: 'GET' !== $method);
+        // Seules les lectures d'auteurs et de livres sont publiques.
+        $this->request($method, $path, $body, auth: 'GET' !== $method || str_starts_with($path, '/api/loans'));
 
         $this->assertProblem(404, $detail);
     }
@@ -62,7 +63,7 @@ final class OutOfRangeIntegerTest extends ApiTestCase
         $this->assertProblem(400);
         $this->assertSame(['authorId'], array_keys($this->violations()));
 
-        $this->request('GET', '/api/loans?page='.self::HUGE);
+        $this->request('GET', '/api/loans?page='.self::HUGE, auth: true);
         $this->assertProblem(400);
         $this->assertSame(['page'], array_keys($this->violations()));
         $this->assertMatchesContract('/api/loans', 'get');

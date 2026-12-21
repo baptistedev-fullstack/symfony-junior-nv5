@@ -139,7 +139,7 @@ final class LoanControllerTest extends ApiTestCase
 
     public function testListIsPaginated(): void
     {
-        $this->request('GET', '/api/loans?limit=2');
+        $this->request('GET', '/api/loans?limit=2', auth: true);
 
         $this->assertResponseIsSuccessful();
         $body = $this->json();
@@ -152,7 +152,7 @@ final class LoanControllerTest extends ApiTestCase
 
     public function testStatusFilterAndInvalidStatusIgnored(): void
     {
-        $this->request('GET', '/api/loans?status=overdue');
+        $this->request('GET', '/api/loans?status=overdue', auth: true);
 
         $this->assertSame(['Hugo Bernard'], array_column(array_column($this->json()['items'], 'borrower'), 'name'));
         $this->assertSame(1, $this->json()['total']);
@@ -160,11 +160,11 @@ final class LoanControllerTest extends ApiTestCase
         $this->assertMatchesContract('/api/loans', 'get');
 
         foreach (['ongoing' => ['Camille Durand'], 'returned' => ['Léa Martin']] as $status => $names) {
-            $this->request('GET', '/api/loans?status='.$status);
+            $this->request('GET', '/api/loans?status='.$status, auth: true);
             $this->assertSame($names, array_column(array_column($this->json()['items'], 'borrower'), 'name'), $status);
         }
 
-        $this->request('GET', '/api/loans?status=lost&page=abc');
+        $this->request('GET', '/api/loans?status=lost&page=abc', auth: true);
 
         $this->assertResponseIsSuccessful();
         $this->assertSame([3, 1], [$this->json()['total'], $this->json()['page']]);
@@ -173,7 +173,7 @@ final class LoanControllerTest extends ApiTestCase
 
     public function testLimitOutOfRangeIs400(): void
     {
-        $this->request('GET', '/api/loans?limit=500');
+        $this->request('GET', '/api/loans?limit=500', auth: true);
 
         $this->assertProblem(400);
         $this->assertSame(['limit' => 'Cette valeur doit être comprise entre 1 et 50.'], $this->violations());
@@ -185,25 +185,37 @@ final class LoanControllerTest extends ApiTestCase
         $id = $this->loanId('Hugo Bernard');
 
         self::mockTime('2026-11-22 10:00:00 UTC');
-        $this->request('GET', '/api/loans/'.$id);
+        $this->request('GET', '/api/loans/'.$id, auth: true);
         $this->assertSame('ongoing', $this->json()['status']);
         $this->assertMatchesContract('/api/loans/{id}', 'get');
 
         self::mockTime('2026-11-22 10:00:01 UTC');
-        $this->request('GET', '/api/loans/'.$id);
+        $this->request('GET', '/api/loans/'.$id, auth: true);
         $this->assertSame('overdue', $this->json()['status']);
         $this->assertSame('2026-11-22T10:00:00+00:00', $this->json()['dueAt']);
 
         self::mockTime('2026-11-22 10:00:00 UTC');
-        $this->request('GET', '/api/loans?status=overdue');
+        $this->request('GET', '/api/loans?status=overdue', auth: true);
         $this->assertSame(0, $this->json()['total'], 'Le filtre suit la même horloge que le statut.');
     }
 
     public function testUnknownLoanIs404(): void
     {
-        $this->request('GET', '/api/loans/999999');
+        $this->request('GET', '/api/loans/999999', auth: true);
 
         $this->assertProblem(404, 'Emprunt introuvable.');
+        $this->assertMatchesContract('/api/loans/{id}', 'get');
+    }
+
+    public function testReadingLoansNeedsTheToken(): void
+    {
+        // Nom et email des emprunteurs : la lecture des emprunts n'est pas publique, contrairement aux auteurs et aux livres.
+        foreach (['/api/loans', '/api/loans/'.$this->loanId('Hugo Bernard')] as $path) {
+            $this->request('GET', $path);
+
+            $this->assertProblem(401, 'Jeton d\'accès requis.');
+            $this->assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
+        }
         $this->assertMatchesContract('/api/loans/{id}', 'get');
     }
 

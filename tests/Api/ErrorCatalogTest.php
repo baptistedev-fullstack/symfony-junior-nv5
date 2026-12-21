@@ -75,15 +75,15 @@ final class ErrorCatalogTest extends ApiTestCase
         yield 'DELETE /api/books/{id} 409' => ['DELETE', '/api/books/{lentBook}', null, true, 409, 'Ce livre a un emprunt en cours.'];
 
         // Emprunts
-        yield 'GET /api/loans 400' => ['GET', '/api/loans?limit=51', null, false, 400, self::LIMIT];
-        yield 'GET /api/loans 401' => ['GET', '/api/loans', null, self::BAD_TOKEN, 401, self::TOKEN_INVALID];
+        yield 'GET /api/loans 400' => ['GET', '/api/loans?limit=51', null, true, 400, self::LIMIT];
+        yield 'GET /api/loans 401' => ['GET', '/api/loans', null, false, 401, self::TOKEN_MISSING];
         yield 'POST /api/loans 400' => ['POST', '/api/loans', self::MALFORMED, true, 400, 'Requête invalide.'];
         yield 'POST /api/loans 401' => ['POST', '/api/loans', self::LOAN, false, 401, self::TOKEN_MISSING];
         yield 'POST /api/loans 409' => ['POST', '/api/loans', ['bookId' => '{lentBook}'] + self::LOAN, true, 409, 'Aucun exemplaire disponible pour ce livre.'];
         yield 'POST /api/loans 415' => ['POST', '/api/loans', self::TEXT, true, 415, 'Type de contenu non supporté.', 'text/plain'];
         yield 'POST /api/loans 422' => ['POST', '/api/loans', ['bookId' => 999999] + self::LOAN, true, 422, 'Livre 999999 introuvable.'];
-        yield 'GET /api/loans/{id} 401' => ['GET', '/api/loans/{returnedLoan}', null, self::BAD_TOKEN, 401, self::TOKEN_INVALID];
-        yield 'GET /api/loans/{id} 404' => ['GET', '/api/loans/999999', null, false, 404, 'Emprunt introuvable.'];
+        yield 'GET /api/loans/{id} 401' => ['GET', '/api/loans/{returnedLoan}', null, false, 401, self::TOKEN_MISSING];
+        yield 'GET /api/loans/{id} 404' => ['GET', '/api/loans/999999', null, true, 404, 'Emprunt introuvable.'];
         yield 'POST /api/loans/{id}/return 401' => ['POST', '/api/loans/{returnedLoan}/return', null, false, 401, self::TOKEN_MISSING];
         yield 'POST /api/loans/{id}/return 404' => ['POST', '/api/loans/999999/return', null, true, 404, 'Emprunt introuvable.'];
         yield 'POST /api/loans/{id}/return 409' => ['POST', '/api/loans/{returnedLoan}/return', null, true, 409, 'Cet emprunt est déjà rendu.'];

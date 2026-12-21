@@ -3,8 +3,8 @@ info:
   title: API de bibliothèque
   version: 1.0.0
   description: |
-    Auteurs, livres et emprunts. Lecture publique ; écriture (POST, PUT, DELETE) avec
-    « Authorization: Bearer <jeton> ». Toute erreur est un document application/problem+json (RFC 9457).
+    Auteurs, livres et emprunts. Lecture publique des auteurs et des livres ; écriture (POST, PUT, DELETE)
+    et lecture des emprunts (données personnelles) avec « Authorization: Bearer <jeton> ». Toute erreur est un document application/problem+json (RFC 9457).
     Un jeton invalide est refusé en 401 même sur une lecture : l'authentification tourne dès que l'en-tête est présent.
   license:
     name: MIT
@@ -297,10 +297,13 @@ paths:
       operationId: listLoans
       summary: Liste paginée des emprunts, filtrable par statut
       description: |
+        Réservée au porteur du jeton : les emprunts contiennent le nom et l'email des emprunteurs.
         Le statut est calculé à l'heure de la requête : en retard quand l'échéance est passée.
         Un statut inconnu, une page ou une limite qui n'est pas un nombre sont ignorés ; une limite hors bornes
         est refusée en 400.
       tags: [Emprunts]
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/page'
         - $ref: '#/components/parameters/limit'
@@ -325,7 +328,7 @@ paths:
         '400':
           $ref: '#/components/responses/InvalidQuery'
         '401':
-          $ref: '#/components/responses/InvalidToken'
+          $ref: '#/components/responses/Unauthorized'
     post:
       operationId: createLoan
       summary: Emprunte un livre pour 21 jours
@@ -372,7 +375,10 @@ paths:
     get:
       operationId: getLoan
       summary: Un emprunt
+      description: Réservé au porteur du jeton, comme la liste.
       tags: [Emprunts]
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: L'emprunt
@@ -381,7 +387,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Loan'
         '401':
-          $ref: '#/components/responses/InvalidToken'
+          $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/LoanNotFound'
 
