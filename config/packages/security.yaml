@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../schema.json
+security:
+    # Un seul utilisateur, sans mot de passe : celui qui présente le jeton d'écriture.
+    providers:
+        api_writer:
+            memory:
+                users:
+                    api-writer: { roles: [ROLE_WRITER] }
+
+    firewalls:
+        api:
+            pattern: ^/api(/|$)
+            # Aucune session : chaque requête porte son jeton, aucun cookie n'est envoyé.
+            stateless: true
+            provider: api_writer
+            entry_point: App\Security\ProblemAuthenticationResponder
+            access_token:
+                token_handler: App\Security\StaticTokenHandler
+                failure_handler: App\Security\ProblemAuthenticationResponder
+
+    # Lecture publique ; écriture réservée au porteur du jeton. La première règle qui correspond s'applique.
+    access_control:
+        # Les emprunts contiennent le nom et l'email des emprunteurs : leur lecture aussi exige le jeton.
+        - { path: ^/api/loans(/|$), roles: ROLE_WRITER }
+        - { path: ^/api(/|$), methods: [POST, PUT, DELETE], roles: ROLE_WRITER }

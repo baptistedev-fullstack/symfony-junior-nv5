@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: app
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: '!ChangeMe!'
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -d app -U app"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # La base de la CI, jetable. Les tests utilisent app_test : Doctrine ajoute le suffixe _test.
+      # Les tests de concurrence lancent un second processus PHP (PHP_BINARY) qui hérite de cette variable.
+      DATABASE_URL: 'postgresql://app:!ChangeMe!@127.0.0.1:5432/app?serverVersion=16&charset=utf8'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Installer PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.5'
+          extensions: intl, pdo_pgsql
+          tools: composer
+          # pcov mesure la couverture des tests, plus vite que Xdebug.
+          coverage: pcov
+
+      - name: Repérer le cache Composer
+        id: composer-cache
+        run: |
+          dir=$(composer config cache-files-dir)
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Restaurer le cache Composer
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ runner.os }}-${{ hashFiles('composer.lock') }}
+          restore-keys: composer-${{ runner.os }}-
+
+      - name: Valider composer.json
+        run: composer validate --strict
+
+      - name: Installer les dépendances
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Linter la configuration YAML et le contrat OpenAPI
+        run: php bin/console lint:yaml config docs/openapi.yaml
+
+      - name: Linter le conteneur
+        run: php bin/console lint:container
+
+      - name: Vérifier le style du code
+        run: vendor/bin/php-cs-fixer fix --dry-run --diff
+
+      # PHPStan lit le conteneur compilé en développement : il doit exister avant l'analyse.
+      - name: Chauffer le cache
+        run: php bin/console cache:warmup
+
+      - name: Analyser le code avec PHPStan
+        # La limite par défaut, 128 Mo, est dépassée.
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=512M
+
+      - name: Créer la base de test
+        run: php bin/console doctrine:database:create --env=test --if-not-exists
+
+      - name: Appliquer les migrations
+        run: php bin/console doctrine:migrations:migrate --env=test --no-interaction
+
+      # Sans --skip-sync : le mapping ET le schéma réel de PostgreSQL doivent s'accorder.
+      - name: Valider le schéma contre PostgreSQL
+        run: php bin/console doctrine:schema:validate --env=test
+
+      - name: Lancer les tests avec la couverture
+        run: php bin/phpunit --coverage-clover var/coverage/clover.xml
+
+      - name: Vérifier le seuil de couverture
+        run: php tests/verifier-couverture.php var/coverage/clover.xml 90
+
+      - name: Auditer les dépendances PHP
+        run: composer audit
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Jeton d'écriture de cette CI jetable, sans valeur secrète : compose.yaml le donne au service app,
+      # et les deux scripts de contrôle l'envoient.
+      API_WRITE_TOKEN: jeton-de-la-ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Démarrer la base et l'API
+        run: docker compose up -d --build --wait database app
+
+      - name: Appliquer les migrations
+        run: docker compose exec -T app php bin/console doctrine:migrations:migrate --no-interaction
+
+      - name: Vérifier le schéma contre PostgreSQL
+        run: |
+          docker compose exec -T app php bin/console doctrine:schema:validate
+          docker compose exec -T app php bin/console doctrine:migrations:up-to-date
+
+      - name: Charger les fixtures dans PostgreSQL
+        run: docker compose exec -T app php bin/console doctrine:fixtures:load --no-interaction
+
+      - name: Vérifier l'API contre PostgreSQL
+        run: bash tests/verifier-postgresql.sh http://localhost:8080
+
+      # La preuve du niveau : la même image, en prod (APP_ENV=prod, APP_DEBUG=0, mode worker), sur le port 8081.
+      - name: Vérifier les erreurs de l'API en prod
+        run: bash tests/verifier-api.sh
+
+      - name: Préparer la base de test dans le conteneur
+        run: |
+          docker compose exec -T app php bin/console doctrine:database:create --env=test --if-not-exists
+          docker compose exec -T app php bin/console doctrine:migrations:migrate --env=test --no-interaction
+
+      - name: Lancer les tests dans le conteneur
+        run: docker compose exec -T app php bin/phpunit
+
+      # Les deux scripts ont supprimé ce qu'ils avaient créé : il reste les données de démonstration,
+      # 4 auteurs, 10 livres et 3 emprunts. Les tests écrivent dans app_test.
+      - name: Vérifier que les contrôles n'ont pas touché la base de l'application
+        run: |
+          for compte in author:4 book:10 loan:3; do
+            table="${compte%:*}"
+            n=$(docker compose exec -T database psql -U app -d app -tA -c "SELECT count(*) FROM $table")
+            echo "$table : $n"
+            test "$n" = "${compte#*:}"
+          done
+
+      # Ni jeton ni mot de passe dans ces journaux.
+      - name: Afficher les journaux en cas d'échec
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Arrêter les conteneurs
+        if: always()
+        run: docker compose down -v
