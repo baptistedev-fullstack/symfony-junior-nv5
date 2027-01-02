@@ -43,7 +43,7 @@ Toute erreur est un document `application/problem+json`, voir [la fiche 5](forma
 | `year` | Livres | Une année | Ignorée | 400 au-delà de 2 147 483 647 |
 | `status` | Emprunts | `ongoing`, `overdue`, `returned` | Ignorée | Sans objet |
 
-« Ignorée » veut dire : la liste est rendue comme si le paramètre n'était pas là. `?page=abc` est donc refusé sur les auteurs, mais ignoré sur les livres et les emprunts : seules ces deux listes lisent leurs filtres avec `skip_invalid_attributes`. Les raisons sont dans [la fiche 6](formations/06-pagination-et-filtres.md#page-invalide--400-sur-les-auteurs-ignorée-sur-les-livres).
+« Ignorée » veut dire : la liste est rendue comme si le paramètre n'était pas là. Un nombre au-delà de 9 223 372 036 854 775 807, le plus grand entier de PHP, compte comme une valeur qui n'est pas un nombre. `?page=abc` est donc refusé sur les auteurs, mais ignoré sur les livres et les emprunts : seules ces deux listes lisent leurs filtres avec `skip_invalid_attributes`. Les raisons sont dans [la fiche 6](formations/06-pagination-et-filtres.md#page-invalide--400-sur-les-auteurs-ignorée-sur-les-livres).
 
 Le contrat décrit `genre` et `status` par leur liste de valeurs, comme un client doit les envoyer. Le serveur est plus tolérant que le contrat : il ignore une autre valeur au lieu de la refuser. Les descriptions du contrat le disent.
 

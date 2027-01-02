@@ -57,17 +57,24 @@ final class OutOfRangeIntegerTest extends ApiTestCase
         $this->assertMatchesContract('/api/books', 'get');
     }
 
-    public function testNumberBeyondPhpIntegersIs400Too(): void
+    /** Plus grand qu'un entier PHP : pour le Serializer, ce n'est pas un entier (Symfony 8.2.3). Il est donc traité comme « abc ». */
+    public function testNumberBeyondPhpIntegersIsNotAnInteger(): void
     {
-        // Plus grand qu'un entier PHP : le serializer le ramène à PHP_INT_MAX, puis la validation le refuse.
+        $this->request('GET', '/api/books');
+        $unfiltered = $this->client->getResponse()->getContent();
         $this->request('GET', '/api/books?authorId='.self::HUGE);
-        $this->assertProblem(400);
-        $this->assertSame(['authorId'], array_keys($this->violations()));
+        $this->assertResponseIsSuccessful();
+        self::assertSame($unfiltered, $this->client->getResponse()->getContent());
 
         $this->request('GET', '/api/loans?page='.self::HUGE, auth: true);
+        $this->assertResponseIsSuccessful();
+        $this->assertMatchesContract('/api/loans', 'get');
+
+        // Sans skip_invalid_attributes, il est refusé.
+        $this->request('GET', '/api/authors?page='.self::HUGE);
         $this->assertProblem(400);
         $this->assertSame(['page'], array_keys($this->violations()));
-        $this->assertMatchesContract('/api/loans', 'get');
+        $this->assertMatchesContract('/api/authors', 'get');
     }
 
     public function testBookIdBeyondTheColumnInABodyIs422(): void
