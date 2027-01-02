@@ -105,6 +105,8 @@ Les liens sont des adresses complètes, avec le nom de domaine : `generateUrl(�
 
 La dernière ligne compte : l'option agit pendant la désérialisation, et la validation tourne après. Une limite hors bornes est donc toujours refusée, avec un message clair. Un `authorId` ou une `year` au-delà de 2 147 483 647 aussi : `BookFilter` les borne à la plage d'une colonne `integer`, car PostgreSQL refuserait de les comparer.
 
+Au-delà de 9 223 372 036 854 775 807, le plus grand entier de PHP, la valeur n'est plus un entier pour le Serializer : elle est ignorée, comme `abc`. Avant Symfony 8.2.3, il la remplaçait sans le dire par ce plus grand entier, et la validation la refusait. Le test `testNumberBeyondPhpIntegersIsNotAnInteger` le vérifie.
+
 **Pourquoi l'accepter sur des filtres :** une liste filtrée est une lecture. Un filtre mal écrit, souvent venu d'un lien ou d'un formulaire, ne doit pas casser toute la page. La liste non filtrée est une réponse raisonnable.
 
 **Pourquoi pas sur les écritures :** sur un corps de création, ignorer `"year": "abc"` cacherait l'erreur du client. Et comme `year` est obligatoire, le résultat serait pire : une 422 au message obscur (« la classe n'a pas la propriété year ») au lieu de « Cette valeur doit être de type int. ». Les écritures n'ont donc pas cette option.
